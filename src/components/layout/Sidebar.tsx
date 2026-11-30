@@ -56,15 +56,21 @@ export function Sidebar({
           onSelectSection(item.id);
           onCloseMobile();
         }}
-        className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-start text-sm font-semibold transition-colors ${
+        className={`group relative flex w-full items-center gap-3 overflow-hidden rounded-xl border px-3 py-2.5 text-start text-sm font-semibold transition-all duration-200 ${
           isActive
-            ? 'border-medical-200 bg-medical-50 text-medical-700'
-            : 'border-transparent text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
+            ? 'border-[#2DBBC7]/40 bg-gradient-to-l from-[#E8F6FC] via-[#f1fafd] to-white text-[#075B87] shadow-[0_8px_18px_-10px_rgba(33,127,179,0.35)]'
+            : 'border-transparent text-slate-600 hover:bg-[#E8F6FC]/55 hover:text-[#075B87]'
         }`}
       >
+        {isActive && (
+          <span
+            aria-hidden="true"
+            className="absolute inset-y-2 start-0 w-1 rounded-full bg-gradient-to-b from-[#217FB3] to-[#2DBBC7] shadow-[0_0_8px_rgba(45,187,199,0.7)]"
+          />
+        )}
         <Icon
-          className={`h-4.5 w-4.5 shrink-0 ${
-            isActive ? 'text-medical-600' : 'text-slate-400'
+          className={`h-4.5 w-4.5 shrink-0 transition-transform duration-200 group-hover:scale-105 ${
+            isActive ? 'text-[#217FB3]' : 'text-slate-400 group-hover:text-[#217FB3]'
           }`}
         />
         <span className="truncate">{label}</span>
@@ -78,33 +84,33 @@ export function Sidebar({
     <>
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-[1px] lg:hidden"
+          className="fixed inset-0 z-40 bg-[#081926]/45 backdrop-blur-xs lg:hidden"
           onClick={onCloseMobile}
           aria-hidden="true"
         />
       )}
 
       <aside
-        className={`fixed inset-y-0 start-0 z-50 flex w-72 flex-col border-e border-slate-200 bg-white transition-transform duration-200 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 start-0 z-50 flex w-72 flex-col border-e border-[#217FB3]/12 bg-white/92 backdrop-blur-md transition-transform duration-200 lg:static lg:translate-x-0 print:hidden ${
           mobileOpen ? 'translate-x-0' : hiddenTransform
         }`}
         aria-label="Sidebar Navigation"
       >
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[#217FB3]/10 bg-gradient-to-l from-[#E8F6FC]/65 to-white px-5 py-4">
           <div className="min-w-0">
             <img
               src="/medcall-logo.png"
               alt={t.brand.name}
               className="h-9 w-auto object-contain"
             />
-            <p className="mt-1.5 truncate text-[11px] font-medium text-slate-500">
+            <p className="mt-1.5 truncate text-[11px] font-semibold text-[#075B87]/80">
               {t.brand.tagline}
             </p>
           </div>
           <button
             type="button"
             onClick={onCloseMobile}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 lg:hidden"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-[#E8F6FC] hover:text-[#075B87] lg:hidden"
             aria-label={t.common.close}
           >
             <X className="h-5 w-5" />
@@ -113,7 +119,7 @@ export function Sidebar({
 
         <nav className="flex-1 space-y-6 overflow-y-auto px-3.5 py-5">
           <div>
-            <p className="mb-2 px-3 text-[11px] font-bold tracking-wide text-slate-400 uppercase">
+            <p className="mb-2 px-3 text-[11px] font-bold tracking-wide text-[#217FB3]/75 uppercase">
               {t.nav.coreGroup}
             </p>
             <div className="space-y-1">{coreItems.map(renderItem)}</div>
@@ -129,15 +135,18 @@ export function Sidebar({
           )}
 
           <div>
-            <p className="mb-2 px-3 text-[11px] font-bold tracking-wide text-slate-400 uppercase">
+            <p className="mb-2 px-3 text-[11px] font-bold tracking-wide text-[#217FB3]/75 uppercase">
               {t.nav.systemGroup}
             </p>
             <div className="space-y-1">{systemItems.map(renderItem)}</div>
           </div>
         </nav>
 
-        <div className="border-t border-slate-100 px-5 py-3.5">
-          <p className="text-[11px] font-medium text-slate-400">{t.brand.phaseLabel}</p>
+        <div className="border-t border-[#217FB3]/10 bg-gradient-to-r from-[#E8F6FC]/55 to-white px-5 py-3.5">
+          <p className="text-[10px] font-bold tracking-wider text-[#217FB3] uppercase">
+            YOUR HEALTH IS OUR PRIORITY
+          </p>
+          <p className="mt-0.5 text-[11px] font-medium text-slate-500">{t.brand.phaseLabel}</p>
         </div>
       </aside>
     </>

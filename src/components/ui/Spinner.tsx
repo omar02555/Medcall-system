@@ -14,7 +14,7 @@ const SIZE_CLASSES = {
 export function Spinner({ size = 'md', className = '' }: SpinnerProps) {
   return (
     <Loader2
-      className={`animate-spin text-medical-600 ${SIZE_CLASSES[size]} ${className}`}
+      className={`animate-spin text-[#217FB3] ${SIZE_CLASSES[size]} ${className}`}
       aria-hidden="true"
     />
   );
@@ -22,10 +22,21 @@ export function Spinner({ size = 'md', className = '' }: SpinnerProps) {
 
 export function FullPageLoader({ label }: { label: string }) {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4">
-      <div className="flex flex-col items-center gap-3 rounded-2xl border border-slate-200 bg-white px-8 py-7 shadow-sm">
-        <Spinner size="lg" />
-        <p className="text-sm font-medium text-slate-600">{label}</p>
+    <div className="medcall-atmosphere-bg flex min-h-screen flex-col items-center justify-center px-4">
+      <div className="medcall-glass-card relative flex flex-col items-center gap-3.5 rounded-2xl px-8 py-7">
+        <img
+          src="/medcall-logo.png"
+          alt="MEDCALL"
+          className="h-9 w-auto object-contain"
+        />
+        <div className="relative flex h-12 w-12 items-center justify-center">
+          <span
+            aria-hidden="true"
+            className="medcall-orbit-ring pointer-events-none absolute inset-0"
+          />
+          <Spinner size="lg" />
+        </div>
+        <p className="text-sm font-semibold text-[#172B3A]">{label}</p>
       </div>
     </div>
   );

@@ -16,6 +16,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Modal } from '@/components/ui/Modal';
 import { FullPageLoader } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
+import { MedcallHeroBanner } from '@/components/visual/MedcallVisuals';
 import {
   clearPlayerDuplicateFlag,
   fetchPlayerProfile,
@@ -99,24 +100,30 @@ export function PlayerProfilePage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <MedcallHeroBanner
+        eyebrow={t.players.profileTitle}
+        title={player.full_name}
+        badge={
+          <span
+            dir="ltr"
+            className="rounded-lg border border-white/25 bg-white/15 px-2.5 py-0.5 font-mono text-xs font-bold text-white"
+          >
+            {player.player_code}
+          </span>
+        }
+        showCubes={false}
+        actions={
           <Button
             size="sm"
             variant="outline"
+            className="!border-white/30 !bg-white/15 !text-white hover:!bg-white/25"
             icon={<BackIcon className="h-4 w-4" />}
             onClick={onBack}
-            className="mb-2"
           >
             {t.players.backToPlayersList}
           </Button>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-extrabold text-slate-900">{player.full_name}</h1>
-            <Badge variant="medical">{player.player_code}</Badge>
-          </div>
-          <p className="mt-0.5 text-xs text-slate-500">{t.players.profileTitle}</p>
-        </div>
-      </div>
+        }
+      />
 
       {/* Duplicate Warning Banner */}
       {player.potential_duplicate_flag && (

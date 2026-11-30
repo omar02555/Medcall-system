@@ -18,6 +18,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Spinner } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
+import { MedcallHeroBanner } from '@/components/visual/MedcallVisuals';
 import { fetchClubsWithSports } from '@/features/clubs/clubsService';
 import { useI18n } from '@/i18n/I18nContext';
 import { mapSupabaseError } from '@/lib/errors';
@@ -173,52 +174,53 @@ export function CampaignsPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">{t.campaigns.title}</h2>
-          <p className="mt-1 text-sm text-slate-500">{t.campaigns.subtitle}</p>
-        </div>
+      <MedcallHeroBanner
+        eyebrow="MEDCALL SCHEDULING ENGINE"
+        title={t.campaigns.title}
+        subtitle={t.campaigns.subtitle}
+        actions={
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="inline-flex rounded-xl border border-white/25 bg-white/15 p-1 backdrop-blur-xs">
+              <button
+                type="button"
+                onClick={() => setActiveTab('list')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+                  activeTab === 'list'
+                    ? 'bg-white text-[#075B87] shadow-xs'
+                    : 'text-white/85 hover:text-white'
+                }`}
+              >
+                <List className="h-3.5 w-3.5" />
+                {t.campaigns.listTab}
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('calendar')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+                  activeTab === 'calendar'
+                    ? 'bg-white text-[#075B87] shadow-xs'
+                    : 'text-white/85 hover:text-white'
+                }`}
+              >
+                <Calendar className="h-3.5 w-3.5" />
+                {t.campaigns.calendarTab}
+              </button>
+            </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
-            <button
-              type="button"
-              onClick={() => setActiveTab('list')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
-                activeTab === 'list'
-                  ? 'bg-medical-50 text-medical-700'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+            <Button
+              variant="outline"
+              className="!border-white/30 !bg-white !text-[#075B87] hover:!bg-[#E8F6FC]"
+              icon={<Plus className="h-4 w-4" />}
+              onClick={() => {
+                setEditingCampaign(null);
+                setFormOpen(true);
+              }}
             >
-              <List className="h-3.5 w-3.5" />
-              {t.campaigns.listTab}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('calendar')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
-                activeTab === 'calendar'
-                  ? 'bg-medical-50 text-medical-700'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Calendar className="h-3.5 w-3.5" />
-              {t.campaigns.calendarTab}
-            </button>
+              {t.campaigns.createCampaign}
+            </Button>
           </div>
-
-          <Button
-            variant="primary"
-            icon={<Plus className="h-4 w-4" />}
-            onClick={() => {
-              setEditingCampaign(null);
-              setFormOpen(true);
-            }}
-          >
-            {t.campaigns.createCampaign}
-          </Button>
-        </div>
-      </div>
+        }
+      />
 
       {activeTab === 'calendar' ? (
         <CampaignCalendarView

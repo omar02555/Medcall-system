@@ -17,6 +17,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Modal } from '@/components/ui/Modal';
 import { FullPageLoader } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
+import { MedcallHeroBanner } from '@/components/visual/MedcallVisuals';
 import { fetchAllBookings } from '@/features/bookings/bookingsService';
 import {
   downloadPrivateDocument,
@@ -269,29 +270,32 @@ export function FormsCenterPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-slate-900">{t.forms.title}</h1>
-          <p className="mt-1 text-sm text-slate-500">{t.forms.subtitle}</p>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          icon={<RefreshCw className="h-4 w-4" />}
-          onClick={() => void loadData()}
-        >
-          {t.common.refresh}
-        </Button>
-      </div>
+      <MedcallHeroBanner
+        eyebrow="MEDCALL MEDICAL FORMS & PDF ENGINE"
+        title={t.forms.title}
+        subtitle={t.forms.subtitle}
+        showCubes
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            className="!border-white/30 !bg-white/15 !text-white hover:!bg-white/25 hover:!border-white/50"
+            icon={<RefreshCw className="h-4 w-4" />}
+            onClick={() => void loadData()}
+          >
+            {t.common.refresh}
+          </Button>
+        }
+      />
 
       {/* Draft Template Notice (Section 2 transparency) */}
-      <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs font-medium text-amber-950">
+      <div className="flex items-start gap-3 rounded-2xl border border-amber-200/90 bg-amber-50/85 px-4 py-3 text-xs font-medium text-amber-950 shadow-2xs">
         <AlertCircle className="mt-0.5 h-4.5 w-4.5 shrink-0 text-amber-700" />
         <span>{t.forms.draftTemplateNotice}</span>
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+      <div className="flex flex-wrap gap-2 border-b border-[#217FB3]/12 pb-3">
         {(
           [
             ['bulkPdf', FileArchive],
@@ -303,10 +307,10 @@ export function FormsCenterPage() {
             key={tabKey}
             type="button"
             onClick={() => setTab(tabKey)}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all duration-200 ${
               tab === tabKey
-                ? 'bg-medical-600 text-white shadow-xs'
-                : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
+                ? 'medcall-btn-primary text-white shadow-sm'
+                : 'bg-white/90 text-slate-600 ring-1 ring-[#217FB3]/18 hover:bg-[#E8F6FC]/60 hover:text-[#075B87]'
             }`}
           >
             <Icon className="h-4 w-4" />

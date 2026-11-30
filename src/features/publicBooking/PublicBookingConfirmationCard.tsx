@@ -1,6 +1,7 @@
 import { Building2, CalendarDays, CheckCircle2, Clock, MapPin, Printer, RotateCcw, Trophy, User } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent } from '@/components/ui/Card';
+import { MedcallBrandPattern } from '@/components/visual/MedcallVisuals';
 import { formatCairoDateOnly, formatTimeDisplay } from '@/lib/cairoDateTime';
 import { useI18n } from '@/i18n/I18nContext';
 import type { PublicBookingConfirmation } from '@/types/domain';
@@ -19,27 +20,30 @@ export function PublicBookingConfirmationCard({
   const sportName = lang === 'ar' ? confirmation.sport_name_ar : confirmation.sport_name_en;
 
   return (
-    <Card className="overflow-hidden border-emerald-200 print:border-slate-300 print:shadow-none">
-      <div className="border-b border-emerald-100 bg-emerald-50/70 px-6 py-6 text-center print:bg-white">
-        <img
-          src="/medcall-logo.png"
-          alt="MEDCALL"
-          className="mx-auto mb-3 h-10 w-auto object-contain"
-        />
-        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-sm print:border print:border-emerald-600 print:bg-white print:text-emerald-700">
-          <CheckCircle2 className="h-7 w-7" />
-        </div>
-        <h2 className="text-xl font-extrabold text-slate-900">{pb.confirmationTitle}</h2>
-        <p className="mt-1.5 text-sm text-slate-600">{pb.confirmationSubtitle}</p>
+    <Card className="medcall-page-enter overflow-hidden border-emerald-200/90 print:border-slate-300 print:shadow-none">
+      <div className="relative overflow-hidden border-b border-emerald-100 bg-gradient-to-b from-[#E8F6FC]/70 via-emerald-50/75 to-white px-6 py-6 text-center print:bg-white">
+        <MedcallBrandPattern tone="subtle" className="absolute inset-0 opacity-45 print:hidden" />
+        <div className="relative z-10">
+          <img
+            src="/medcall-logo.png"
+            alt="MEDCALL"
+            className="mx-auto mb-3 h-10 w-auto object-contain"
+          />
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-[0_10px_22px_-6px_rgba(16,185,129,0.5)] print:border print:border-emerald-600 print:bg-white print:text-emerald-700">
+            <CheckCircle2 className="h-7 w-7" />
+          </div>
+          <h2 className="text-xl font-extrabold text-[#172B3A]">{pb.confirmationTitle}</h2>
+          <p className="mt-1.5 text-sm text-slate-600">{pb.confirmationSubtitle}</p>
 
-        <div className="mt-5 inline-flex flex-col items-center rounded-2xl border border-emerald-200 bg-white px-6 py-3 shadow-xs">
-          <span className="text-xs font-semibold text-slate-500">{pb.bookingReferenceLabel}</span>
-          <span
-            dir="ltr"
-            className="mt-1 font-mono text-2xl font-black tracking-wider text-medical-700"
-          >
-            {confirmation.booking_reference}
-          </span>
+          <div className="mt-5 inline-flex flex-col items-center rounded-2xl border border-[#2DBBC7]/35 bg-white/95 px-6 py-3 shadow-[0_8px_20px_-8px_rgba(33,127,179,0.22)]">
+            <span className="text-xs font-semibold text-slate-500">{pb.bookingReferenceLabel}</span>
+            <span
+              dir="ltr"
+              className="mt-1 font-mono text-2xl font-black tracking-wider text-[#217FB3]"
+            >
+              {confirmation.booking_reference}
+            </span>
+          </div>
         </div>
       </div>
 

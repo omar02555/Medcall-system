@@ -20,6 +20,11 @@ import { Card, CardContent } from '@/components/ui/Card';
 import { InputField, SelectField } from '@/components/ui/Input';
 import { FullPageLoader } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
+import {
+  IsometricCubesCluster,
+  MedcallBrandPattern,
+  MedcallHeroBanner,
+} from '@/components/visual/MedcallVisuals';
 import { PublicBookingConfirmationCard } from '@/features/publicBooking/PublicBookingConfirmationCard';
 import {
   fetchPublicCampaignByToken,
@@ -403,9 +408,17 @@ export function PublicBookingPage({ bookingToken }: { bookingToken: string }) {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-14 print:bg-white print:pb-0" dir={dir}>
-      {/* Clean Public Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur print:static print:border-b print:bg-white">
+    <div
+      className="medcall-atmosphere-bg relative min-h-screen overflow-x-clip pb-14 print:bg-white print:pb-0"
+      dir={dir}
+    >
+      <MedcallBrandPattern
+        tone="subtle"
+        className="pointer-events-none fixed inset-0 z-0 opacity-35 print:hidden"
+      />
+
+      {/* Clean Glassmorphic Public Header */}
+      <header className="sticky top-0 z-30 border-b border-[#217FB3]/12 bg-white/88 backdrop-blur-md print:static print:border-b print:bg-white">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3.5">
             <img
@@ -413,8 +426,8 @@ export function PublicBookingPage({ bookingToken }: { bookingToken: string }) {
               alt={t.brand.name}
               className="h-9 w-auto shrink-0 object-contain sm:h-10"
             />
-            <div className="border-s border-slate-200 ps-3">
-              <p className="text-sm font-bold text-slate-900">
+            <div className="border-s border-[#217FB3]/15 ps-3">
+              <p className="text-sm font-bold text-[#172B3A]">
                 {campaignData?.campaign?.club_name ?? t.brand.tagline}
               </p>
               <p className="text-xs text-slate-500">
@@ -426,15 +439,15 @@ export function PublicBookingPage({ bookingToken }: { bookingToken: string }) {
           <button
             type="button"
             onClick={toggleLanguage}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 print:hidden"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#217FB3]/20 bg-white/90 px-3 py-1.5 text-xs font-semibold text-[#075B87] transition-all hover:border-[#2DBBC7]/50 hover:bg-[#E8F6FC]/60 print:hidden"
           >
-            <Globe className="h-3.5 w-3.5 text-medical-600" />
+            <Globe className="h-3.5 w-3.5 text-[#217FB3]" />
             {t.common.languageLabel}
           </button>
         </div>
       </header>
 
-      <main className="mx-auto mt-6 max-w-4xl px-4 sm:px-6">
+      <main className="relative z-10 mx-auto mt-6 max-w-4xl px-4 sm:px-6">
         {loadError && (
           <Card className="border-red-200">
             <CardContent className="flex flex-col items-center py-10 text-center">
@@ -448,12 +461,16 @@ export function PublicBookingPage({ bookingToken }: { bookingToken: string }) {
         )}
 
         {!loadError && campaignData && !campaignData.available && (
-          <Card className="border-slate-200">
-            <CardContent className="flex flex-col items-center py-12 text-center">
-              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
-                <ShieldAlert className="h-7 w-7" />
+          <Card className="relative overflow-hidden border-[#217FB3]/20">
+            <MedcallBrandPattern tone="subtle" className="absolute inset-0 opacity-40" />
+            <CardContent className="relative z-10 flex flex-col items-center py-12 text-center">
+              <div className="mb-4 flex items-center gap-3">
+                <IsometricCubesCluster compact className="hidden sm:block" />
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-200 bg-amber-50 text-amber-600 shadow-xs">
+                  <ShieldAlert className="h-7 w-7" />
+                </div>
               </div>
-              <h1 className="text-xl font-extrabold text-slate-900">{pb.unavailableTitle}</h1>
+              <h1 className="text-xl font-extrabold text-[#172B3A]">{pb.unavailableTitle}</h1>
               <p className="mt-2 max-w-lg text-sm leading-relaxed text-slate-600">
                 {campaignData.reason === 'INVALID_OR_NOT_FOUND'
                   ? pb.invalidTokenDesc
@@ -481,7 +498,7 @@ export function PublicBookingPage({ bookingToken }: { bookingToken: string }) {
             {step < 8 && (
               <nav
                 aria-label="Booking progress"
-                className="overflow-x-auto rounded-2xl border border-slate-200 bg-white p-3 shadow-xs print:hidden"
+                className="medcall-glass-card overflow-x-auto rounded-2xl p-3 print:hidden"
               >
                 <ol className="flex min-w-[600px] items-center justify-between gap-2">
                   {STEP_KEYS.filter((s) => s < 8).map((item) => {
@@ -490,22 +507,22 @@ export function PublicBookingPage({ bookingToken }: { bookingToken: string }) {
                     return (
                       <li key={item} className="flex flex-1 items-center gap-2">
                         <span
-                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-all ${
                             isActive
-                              ? 'bg-medical-600 text-white shadow-xs'
+                              ? 'bg-gradient-to-br from-[#217FB3] to-[#2DBBC7] text-white shadow-[0_4px_12px_rgba(45,187,199,0.45)]'
                               : isCompleted
                                 ? 'bg-emerald-600 text-white'
-                                : 'bg-slate-100 text-slate-500'
+                                : 'bg-[#E8F6FC] text-slate-500'
                           }`}
                         >
                           {isCompleted ? <Check className="h-3.5 w-3.5" /> : item}
                         </span>
                         <span
-                          className={`truncate text-xs font-semibold ${
+                          className={`truncate text-xs font-semibold transition-colors ${
                             isActive
-                              ? 'text-medical-700'
+                              ? 'text-[#075B87]'
                               : isCompleted
-                                ? 'text-slate-700'
+                                ? 'text-[#172B3A]'
                                 : 'text-slate-400'
                           }`}
                         >
@@ -544,72 +561,72 @@ export function PublicBookingPage({ bookingToken }: { bookingToken: string }) {
 
             {/* STEP 1: Campaign Overview */}
             {step === 1 && (
-              <Card>
-                <CardContent className="space-y-6 p-6">
-                  <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-5">
-                    <div>
-                      <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-medical-50 px-3 py-1 text-xs font-bold text-medical-700">
-                        <Lock className="h-3.5 w-3.5" />
-                        <span>{campaignData.campaign.club_name}</span>
-                      </div>
-                      <h1 className="text-2xl font-extrabold text-slate-900">
-                        {campaignData.campaign.campaign_name}
-                      </h1>
-                      {campaignData.campaign.description && (
-                        <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                          {campaignData.campaign.description}
+              <div className="medcall-page-enter space-y-5">
+                <MedcallHeroBanner
+                  eyebrow={campaignData.campaign.club_name}
+                  title={campaignData.campaign.campaign_name}
+                  subtitle={campaignData.campaign.description ?? undefined}
+                  badge={
+                    campaignData.campaign.campaign_code ? (
+                      <span
+                        dir="ltr"
+                        className="rounded-lg border border-white/25 bg-white/15 px-2.5 py-0.5 font-mono text-xs font-bold text-white"
+                      >
+                        {campaignData.campaign.campaign_code}
+                      </span>
+                    ) : undefined
+                  }
+                  showCubes
+                />
+
+                <Card>
+                  <CardContent className="space-y-6 p-6">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                      <div className="medcall-stat-card rounded-xl p-4">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+                          <CalendarDays className="h-4 w-4 text-[#217FB3]" />
+                          <span>{pb.campaignPeriodLabel}</span>
+                        </div>
+                        <p className="mt-1.5 text-sm font-bold text-[#172B3A]">
+                          {formatCairoDateOnly(campaignData.campaign.start_date, lang)} —{' '}
+                          {formatCairoDateOnly(campaignData.campaign.end_date, lang)}
                         </p>
-                      )}
-                    </div>
-                    {campaignData.campaign.campaign_code && (
-                      <Badge variant="medical">{campaignData.campaign.campaign_code}</Badge>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-                        <CalendarDays className="h-4 w-4 text-medical-600" />
-                        <span>{pb.campaignPeriodLabel}</span>
                       </div>
-                      <p className="mt-1.5 text-sm font-bold text-slate-900">
-                        {formatCairoDateOnly(campaignData.campaign.start_date, lang)} —{' '}
-                        {formatCairoDateOnly(campaignData.campaign.end_date, lang)}
-                      </p>
-                    </div>
 
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-                        <MapPin className="h-4 w-4 text-medical-600" />
-                        <span>{pb.locationLabel}</span>
+                      <div className="medcall-stat-card rounded-xl p-4">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+                          <MapPin className="h-4 w-4 text-[#217FB3]" />
+                          <span>{pb.locationLabel}</span>
+                        </div>
+                        <p className="mt-1.5 text-sm font-bold text-[#172B3A]">
+                          {campaignData.campaign.location || '—'}
+                        </p>
                       </div>
-                      <p className="mt-1.5 text-sm font-bold text-slate-900">
-                        {campaignData.campaign.location || '—'}
-                      </p>
-                    </div>
 
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-                        <Trophy className="h-4 w-4 text-medical-600" />
-                        <span>{pb.availableSportsCount}</span>
+                      <div className="medcall-stat-card rounded-xl p-4">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+                          <Trophy className="h-4 w-4 text-[#217FB3]" />
+                          <span>{pb.availableSportsCount}</span>
+                        </div>
+                        <p className="mt-1.5 text-sm font-bold text-[#172B3A]">
+                          {sports.length} {t.dashboard.sportsCountSuffix}
+                        </p>
                       </div>
-                      <p className="mt-1.5 text-sm font-bold text-slate-900">
-                        {sports.length} {t.dashboard.sportsCountSuffix}
-                      </p>
                     </div>
-                  </div>
 
-                  <p className="rounded-xl border border-medical-100 bg-medical-50/60 px-4 py-3 text-xs font-medium text-medical-800">
-                    {pb.clubLockedHint}
-                  </p>
+                    <p className="flex items-center gap-2 rounded-xl border border-[#2DBBC7]/30 bg-[#E8F6FC]/75 px-4 py-3 text-xs font-medium text-[#075B87]">
+                      <Lock className="h-3.5 w-3.5 shrink-0 text-[#217FB3]" />
+                      <span>{pb.clubLockedHint}</span>
+                    </p>
 
-                  <div className="flex justify-end">
-                    <Button size="lg" onClick={handleNext} icon={<ForwardIcon className="h-4 w-4" />}>
-                      {pb.startCampaignBooking}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
+                    <div className="flex justify-end">
+                      <Button size="lg" onClick={handleNext} icon={<ForwardIcon className="h-4 w-4" />}>
+                        {pb.startCampaignBooking}
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
             )}
 
             {/* STEP 2: Sport Selection */}

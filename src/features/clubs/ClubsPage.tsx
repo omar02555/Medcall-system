@@ -15,6 +15,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Spinner } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
+import { MedcallHeroBanner } from '@/components/visual/MedcallVisuals';
 import { useI18n } from '@/i18n/I18nContext';
 import { mapSupabaseError } from '@/lib/errors';
 import type { ClubWithSports, EntityStatus } from '@/types/domain';
@@ -103,22 +104,25 @@ export function ClubsPage({ openAddOnMount = false, onAddHandled }: ClubsPagePro
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">{t.clubs.title}</h2>
-          <p className="mt-1 text-sm text-slate-500">{t.clubs.subtitle}</p>
-        </div>
-        <Button
-          variant="primary"
-          icon={<Plus className="h-4 w-4" />}
-          onClick={() => {
-            setEditingClub(null);
-            setFormOpen(true);
-          }}
-        >
-          {t.clubs.addClub}
-        </Button>
-      </div>
+      <MedcallHeroBanner
+        eyebrow="MEDCALL CLUBS REGISTRY"
+        title={t.clubs.title}
+        subtitle={t.clubs.subtitle}
+        showCubes={false}
+        actions={
+          <Button
+            variant="outline"
+            className="!border-white/30 !bg-white !text-[#075B87] hover:!bg-[#E8F6FC]"
+            icon={<Plus className="h-4 w-4" />}
+            onClick={() => {
+              setEditingClub(null);
+              setFormOpen(true);
+            }}
+          >
+            {t.clubs.addClub}
+          </Button>
+        }
+      />
 
       <Card className="p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">

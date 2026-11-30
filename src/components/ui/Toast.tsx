@@ -40,24 +40,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`pointer-events-auto flex items-start gap-3 rounded-xl border bg-white p-3.5 shadow-lg ${
+            className={`medcall-page-enter pointer-events-auto flex items-start gap-3 rounded-2xl border bg-white/95 p-3.5 shadow-[0_16px_32px_-12px_rgba(33,127,179,0.28)] backdrop-blur-md ${
               toast.type === 'success'
-                ? 'border-emerald-200'
+                ? 'border-emerald-200/90'
                 : toast.type === 'error'
-                  ? 'border-red-200'
-                  : 'border-medical-200'
+                  ? 'border-red-200/90'
+                  : 'border-[#2DBBC7]/45'
             }`}
           >
             <div className="mt-0.5 shrink-0">
               {toast.type === 'success' && <CheckCircle2 className="h-5 w-5 text-emerald-600" />}
               {toast.type === 'error' && <AlertCircle className="h-5 w-5 text-red-600" />}
-              {toast.type === 'info' && <Info className="h-5 w-5 text-medical-600" />}
+              {toast.type === 'info' && <Info className="h-5 w-5 text-[#217FB3]" />}
             </div>
-            <p className="flex-1 text-sm font-medium text-slate-800">{toast.message}</p>
+            <p className="flex-1 text-sm font-medium text-[#172B3A]">{toast.message}</p>
             <button
               type="button"
               onClick={() => removeToast(toast.id)}
-              className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              className="rounded-lg p-0.5 text-slate-400 transition-colors hover:bg-[#E8F6FC] hover:text-[#075B87]"
               aria-label="Dismiss"
             >
               <X className="h-4 w-4" />

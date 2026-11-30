@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader } from '@/components/ui/Card';
 import { FullPageLoader } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
+import { MedcallHeroBanner } from '@/components/visual/MedcallVisuals';
 import { fetchAllBookings } from '@/features/bookings/bookingsService';
 import { fetchCampaignsWithStats } from '@/features/campaigns/campaignsService';
 import { fetchClubsWithSports } from '@/features/clubs/clubsService';
@@ -232,19 +233,21 @@ export function ReportsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold text-slate-900">{t.reports.title}</h1>
-        <p className="mt-1 text-sm text-slate-500">{t.reports.subtitle}</p>
-      </div>
+      <MedcallHeroBanner
+        eyebrow="MEDCALL ANALYTICS & EXCEL REPORTS"
+        title={t.reports.title}
+        subtitle={t.reports.subtitle}
+        showCubes
+      />
 
       {/* Strict Operational Privacy Banner */}
-      <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs font-medium text-emerald-950">
+      <div className="flex items-start gap-3 rounded-2xl border border-emerald-200/90 bg-emerald-50/75 px-4 py-3 text-xs font-medium text-emerald-950 shadow-2xs">
         <ShieldCheck className="mt-0.5 h-4.5 w-4.5 shrink-0 text-emerald-700" />
         <span>{t.reports.privacyBanner}</span>
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+      <div className="flex flex-wrap gap-2 border-b border-[#217FB3]/12 pb-3">
         {(
           [
             ['daily', FileSpreadsheet],
@@ -255,10 +258,10 @@ export function ReportsPage() {
             key={key}
             type="button"
             onClick={() => setTab(key)}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all duration-200 ${
               tab === key
-                ? 'bg-medical-600 text-white shadow-xs'
-                : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
+                ? 'medcall-btn-primary text-white shadow-sm'
+                : 'bg-white/90 text-slate-600 ring-1 ring-[#217FB3]/18 hover:bg-[#E8F6FC]/60 hover:text-[#075B87]'
             }`}
           >
             <Icon className="h-4 w-4" />
@@ -343,26 +346,26 @@ export function ReportsPage() {
               </div>
             )}
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-              <h3 className="mb-3 text-xs font-bold text-slate-700">
+            <div className="rounded-2xl border border-[#217FB3]/15 bg-[#E8F6FC]/40 p-4">
+              <h3 className="mb-3 text-xs font-bold text-[#075B87]">
                 {t.reports.dailySummaryTitle}
               </h3>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="rounded-lg bg-white p-3 ring-1 ring-slate-200/70">
+                <div className="medcall-stat-card rounded-xl p-3.5">
                   <p className="text-xs text-slate-500">{t.reports.dailyPlayersCount}</p>
-                  <p className="mt-1 text-xl font-extrabold text-medical-700">
+                  <p className="mt-1 text-xl font-extrabold text-[#217FB3]">
                     {dailyPreviewStats.confirmedCount}
                   </p>
                 </div>
-                <div className="rounded-lg bg-white p-3 ring-1 ring-slate-200/70">
+                <div className="medcall-stat-card rounded-xl p-3.5">
                   <p className="text-xs text-slate-500">{t.reports.dailySportsCount}</p>
-                  <p className="mt-1 text-xl font-extrabold text-slate-900">
+                  <p className="mt-1 text-xl font-extrabold text-[#172B3A]">
                     {dailyPreviewStats.sportsCount}
                   </p>
                 </div>
-                <div className="rounded-lg bg-white p-3 ring-1 ring-slate-200/70">
+                <div className="medcall-stat-card rounded-xl p-3.5">
                   <p className="text-xs text-slate-500">{t.reports.dailySlotsCount}</p>
-                  <p className="mt-1 text-xl font-extrabold text-slate-900">
+                  <p className="mt-1 text-xl font-extrabold text-[#172B3A]">
                     {dailyPreviewStats.slotsCount}
                   </p>
                 </div>
@@ -490,24 +493,24 @@ export function ReportsPage() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-              <h3 className="mb-3 text-xs font-bold text-slate-700">
+            <div className="rounded-2xl border border-[#217FB3]/15 bg-[#E8F6FC]/40 p-4">
+              <h3 className="mb-3 text-xs font-bold text-[#075B87]">
                 {t.reports.historicalSummaryTitle}
               </h3>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="rounded-lg bg-white p-3 ring-1 ring-slate-200/70">
+                <div className="medcall-stat-card rounded-xl p-3.5">
                   <p className="text-xs text-slate-500">{t.reports.uniquePlayersCountLabel}</p>
-                  <p className="mt-1 text-xl font-extrabold text-medical-700">
+                  <p className="mt-1 text-xl font-extrabold text-[#217FB3]">
                     {historicalStats.uniquePlayersCount}
                   </p>
                 </div>
-                <div className="rounded-lg bg-white p-3 ring-1 ring-slate-200/70">
+                <div className="medcall-stat-card rounded-xl p-3.5">
                   <p className="text-xs text-slate-500">{t.reports.totalHistoryBookingsLabel}</p>
-                  <p className="mt-1 text-xl font-extrabold text-slate-900">
+                  <p className="mt-1 text-xl font-extrabold text-[#172B3A]">
                     {historicalStats.totalBookingsCount}
                   </p>
                 </div>
-                <div className="rounded-lg bg-white p-3 ring-1 ring-slate-200/70">
+                <div className="medcall-stat-card rounded-xl p-3.5">
                   <p className="text-xs text-slate-500">{t.reports.cancelledInHistoryLabel}</p>
                   <p className="mt-1 text-xl font-extrabold text-red-700">
                     {historicalStats.cancelledCount}

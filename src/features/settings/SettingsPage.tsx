@@ -8,6 +8,7 @@ import { InputField } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { Spinner } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
+import { MedcallHeroBanner } from '@/components/visual/MedcallVisuals';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useI18n } from '@/i18n/I18nContext';
 import { mapSupabaseError } from '@/lib/errors';
@@ -144,10 +145,12 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-xl font-bold text-slate-900">{t.settings.title}</h2>
-        <p className="mt-1 text-sm text-slate-500">{t.settings.subtitle}</p>
-      </div>
+      <MedcallHeroBanner
+        eyebrow="MEDCALL SYSTEM ADMINISTRATION"
+        title={t.settings.title}
+        subtitle={t.settings.subtitle}
+        showCubes={false}
+      />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>

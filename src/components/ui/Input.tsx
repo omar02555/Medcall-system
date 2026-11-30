@@ -28,7 +28,7 @@ function FieldWrapper({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <label htmlFor={id} className="block text-sm font-semibold text-slate-700">
+        <label htmlFor={id} className="block text-sm font-semibold text-[#172B3A]">
           {label}
         </label>
         {requiredLabel && (
@@ -47,12 +47,12 @@ function FieldWrapper({
 }
 
 const BASE_CONTROL_CLASSES =
-  'w-full rounded-lg border bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none focus:ring-2';
+  'w-full rounded-xl border bg-white/95 px-3.5 py-2.5 text-sm text-[#172B3A] placeholder:text-slate-400 shadow-2xs transition-all duration-200 focus:bg-white focus:outline-none focus:ring-3';
 
 function controlStateClasses(hasError: boolean) {
   return hasError
     ? 'border-red-300 focus:border-red-500 focus:ring-red-100'
-    : 'border-slate-300 focus:border-medical-500 focus:ring-medical-100';
+    : 'border-slate-200/95 hover:border-[#217FB3]/45 focus:border-[#217FB3] focus:ring-[#2DBBC7]/20';
 }
 
 export function InputField({

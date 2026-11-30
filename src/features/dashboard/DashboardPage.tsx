@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Spinner } from '@/components/ui/Spinner';
+import { MedcallHeroBanner } from '@/components/visual/MedcallVisuals';
 import { useI18n } from '@/i18n/I18nContext';
 import { formatCairoDateOnly, formatTimeDisplay } from '@/lib/cairoDateTime';
 import { mapSupabaseError } from '@/lib/errors';
@@ -149,26 +150,45 @@ export function DashboardPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">{t.dashboard.title}</h2>
-          <p className="mt-1 text-sm text-slate-500">{t.dashboard.subtitle}</p>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          icon={<RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />}
-          onClick={() => void loadDashboard()}
-          disabled={loading}
-        >
-          {t.common.refresh}
-        </Button>
-      </div>
+      <MedcallHeroBanner
+        eyebrow="MEDCALL · YOUR HEALTH IS OUR PRIORITY"
+        title={t.dashboard.title}
+        subtitle={t.dashboard.subtitle}
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            className="!border-white/30 !bg-white/15 !text-white hover:!bg-white/25 hover:!border-white/50"
+            icon={<RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />}
+            onClick={() => void loadDashboard()}
+            disabled={loading}
+          >
+            {t.common.refresh}
+          </Button>
+        }
+      >
+        {data && (
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/12 px-3 py-1 text-xs font-semibold text-white">
+              <Building2 className="h-3.5 w-3.5 text-[#6CD0DC]" />
+              {t.dashboard.activeClubs}: <strong>{data.summary.activeClubs}</strong>
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/12 px-3 py-1 text-xs font-semibold text-white">
+              <CalendarClock className="h-3.5 w-3.5 text-[#6CD0DC]" />
+              {t.dashboard.activeCampaigns}: <strong>{data.summary.activeCampaigns}</strong>
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/12 px-3 py-1 text-xs font-semibold text-white">
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-300" />
+              {t.dashboard.confirmedBookings}: <strong>{data.summary.confirmedBookings}</strong>
+            </span>
+          </div>
+        )}
+      </MedcallHeroBanner>
 
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-700"
+          className="rounded-2xl border border-red-200 bg-red-50/90 p-4 text-sm font-medium text-red-700"
         >
           {error}
         </div>
@@ -178,22 +198,22 @@ export function DashboardPage({
         <>
           {/* Clubs & Sports Metrics */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Card className="p-5">
+            <Card variant="stat" className="p-5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-slate-500">{t.dashboard.totalClubs}</p>
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-medical-50 text-medical-600">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#E8F6FC] to-[#d1eef9] text-[#217FB3] shadow-2xs">
                   <Building2 className="h-5 w-5" />
                 </div>
               </div>
-              <p className="mt-3 text-3xl font-extrabold text-slate-900">
+              <p className="mt-3 text-3xl font-extrabold text-[#172B3A]">
                 {data.summary.totalClubs}
               </p>
             </Card>
 
-            <Card className="p-5">
+            <Card variant="stat" className="p-5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-slate-500">{t.dashboard.activeClubs}</p>
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 shadow-2xs">
                   <CheckCircle2 className="h-5 w-5" />
                 </div>
               </div>
@@ -202,22 +222,22 @@ export function DashboardPage({
               </p>
             </Card>
 
-            <Card className="p-5">
+            <Card variant="stat" className="p-5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-slate-500">{t.dashboard.totalSports}</p>
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-medical-50 text-medical-600">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#E8F6FC] to-[#d1eef9] text-[#217FB3] shadow-2xs">
                   <Activity className="h-5 w-5" />
                 </div>
               </div>
-              <p className="mt-3 text-3xl font-extrabold text-slate-900">
+              <p className="mt-3 text-3xl font-extrabold text-[#172B3A]">
                 {data.summary.totalSports}
               </p>
             </Card>
 
-            <Card className="p-5">
+            <Card variant="stat" className="p-5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-slate-500">{t.dashboard.activeSports}</p>
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 shadow-2xs">
                   <CheckCircle2 className="h-5 w-5" />
                 </div>
               </div>
@@ -229,21 +249,21 @@ export function DashboardPage({
 
           {/* Campaign & Scheduling Metrics */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Card className="p-5">
+            <Card variant="stat" className="p-5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-slate-500">
                   {t.dashboard.totalCampaigns}
                 </p>
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-medical-50 text-medical-600">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#E8F6FC] to-[#d1eef9] text-[#217FB3]">
                   <CalendarClock className="h-5 w-5" />
                 </div>
               </div>
-              <p className="mt-3 text-3xl font-extrabold text-slate-900">
+              <p className="mt-3 text-3xl font-extrabold text-[#172B3A]">
                 {data.summary.totalCampaigns}
               </p>
             </Card>
 
-            <Card className="p-5">
+            <Card variant="stat" className="p-5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-slate-500">
                   {t.dashboard.activeCampaigns}
@@ -257,7 +277,7 @@ export function DashboardPage({
               </p>
             </Card>
 
-            <Card className="p-5">
+            <Card variant="stat" className="p-5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-slate-500">
                   {t.dashboard.draftCampaigns}
@@ -271,63 +291,63 @@ export function DashboardPage({
               </p>
             </Card>
 
-            <Card className="p-5">
+            <Card variant="stat" className="p-5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-slate-500">
                   {t.dashboard.upcomingCampaigns}
                 </p>
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-medical-50 text-medical-600">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#E8F6FC] to-[#d1eef9] text-[#217FB3]">
                   <Clock className="h-5 w-5" />
                 </div>
               </div>
-              <p className="mt-3 text-3xl font-extrabold text-medical-700">
+              <p className="mt-3 text-3xl font-extrabold text-[#075B87]">
                 {data.summary.upcomingCampaigns}
               </p>
             </Card>
 
-            <Card className="p-5">
+            <Card variant="stat" className="p-5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-slate-500">
                   {t.dashboard.completedCampaigns}
                 </p>
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-medical-50 text-medical-600">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#E8F6FC] to-[#d1eef9] text-[#217FB3]">
                   <CheckCircle2 className="h-5 w-5" />
                 </div>
               </div>
-              <p className="mt-3 text-3xl font-extrabold text-slate-900">
+              <p className="mt-3 text-3xl font-extrabold text-[#172B3A]">
                 {data.summary.completedCampaigns}
               </p>
             </Card>
 
-            <Card className="p-5">
+            <Card variant="stat" className="p-5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-slate-500">
                   {t.dashboard.totalSessions}
                 </p>
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-medical-50 text-medical-600">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#E8F6FC] to-[#d1eef9] text-[#217FB3]">
                   <Layers className="h-5 w-5" />
                 </div>
               </div>
-              <p className="mt-3 text-3xl font-extrabold text-slate-900">
+              <p className="mt-3 text-3xl font-extrabold text-[#172B3A]">
                 {data.summary.totalSessions}
               </p>
             </Card>
 
-            <Card className="p-5">
+            <Card variant="stat" className="p-5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-slate-500">
                   {t.dashboard.totalSlots}
                 </p>
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-medical-50 text-medical-600">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#E8F6FC] to-[#d1eef9] text-[#217FB3]">
                   <Clock className="h-5 w-5" />
                 </div>
               </div>
-              <p className="mt-3 text-3xl font-extrabold text-slate-900">
+              <p className="mt-3 text-3xl font-extrabold text-[#172B3A]">
                 {data.summary.totalSlots}
               </p>
             </Card>
 
-            <Card className="p-5">
+            <Card variant="stat" className="p-5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-slate-500">
                   {t.dashboard.totalCapacity}
@@ -344,35 +364,35 @@ export function DashboardPage({
 
           {/* Player & Booking Metrics */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Card className="p-5">
+            <Card variant="stat" className="p-5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-slate-500">
                   {t.dashboard.totalPlayers}
                 </p>
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-medical-50 text-medical-600">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#E8F6FC] to-[#d1eef9] text-[#217FB3]">
                   <Users className="h-5 w-5" />
                 </div>
               </div>
-              <p className="mt-3 text-3xl font-extrabold text-slate-900">
+              <p className="mt-3 text-3xl font-extrabold text-[#172B3A]">
                 {data.summary.totalPlayers}
               </p>
             </Card>
 
-            <Card className="p-5">
+            <Card variant="stat" className="p-5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-slate-500">
                   {t.dashboard.totalBookings}
                 </p>
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-medical-50 text-medical-600">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#E8F6FC] to-[#d1eef9] text-[#217FB3]">
                   <ClipboardList className="h-5 w-5" />
                 </div>
               </div>
-              <p className="mt-3 text-3xl font-extrabold text-slate-900">
+              <p className="mt-3 text-3xl font-extrabold text-[#172B3A]">
                 {data.summary.totalBookings}
               </p>
             </Card>
 
-            <Card className="p-5">
+            <Card variant="stat" className="p-5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-slate-500">
                   {t.dashboard.confirmedBookings}
@@ -386,7 +406,7 @@ export function DashboardPage({
               </p>
             </Card>
 
-            <Card className="p-5">
+            <Card variant="stat" className="p-5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-slate-500">
                   {t.dashboard.cancelledBookings}

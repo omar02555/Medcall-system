@@ -23,6 +23,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/Card';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Spinner } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
+import { MedcallHeroBanner } from '@/components/visual/MedcallVisuals';
 import { useI18n } from '@/i18n/I18nContext';
 import { formatTimeDisplay, getFutureBookingPath } from '@/lib/cairoDateTime';
 import { mapSupabaseError } from '@/lib/errors';
@@ -282,6 +283,34 @@ export function CampaignDetailsPage({
 
         <span className="text-xs font-medium text-slate-500">{t.campaigns.timezoneNotice}</span>
       </div>
+
+      <MedcallHeroBanner
+        eyebrow={details.club.club_name}
+        title={details.campaign_name}
+        subtitle={details.description ?? t.campaigns.details.overviewTitle}
+        badge={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <CampaignStatusBadge status={details.status} />
+            <Badge variant={details.is_active ? 'success' : 'neutral'}>
+              {details.is_active ? t.campaigns.availableState : t.campaigns.pausedState}
+            </Badge>
+          </div>
+        }
+        showCubes
+      >
+        <div className="flex flex-wrap items-center gap-2 text-xs text-[#E8F6FC]">
+          <span
+            dir="ltr"
+            className="rounded-lg border border-white/25 bg-white/12 px-2.5 py-0.5 font-mono font-semibold text-white"
+          >
+            {details.campaign_code}
+          </span>
+          <span>
+            {formatDateOnly(details.start_date)} — {formatDateOnly(details.end_date)}
+          </span>
+          {details.location && <span>· {details.location}</span>}
+        </div>
+      </MedcallHeroBanner>
 
       {/* A. Campaign Overview & E. Campaign Actions */}
       <Card>

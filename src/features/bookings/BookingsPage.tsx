@@ -14,6 +14,7 @@ import { Card, CardContent } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FullPageLoader } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
+import { MedcallHeroBanner } from '@/components/visual/MedcallVisuals';
 import { BookingDetailModal } from '@/features/bookings/BookingDetailModal';
 import { fetchAllBookings } from '@/features/bookings/bookingsService';
 import { generateIndividualBookingPdfDocument } from '@/features/documents/documentsService';
@@ -156,25 +157,27 @@ export function BookingsPage({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold text-slate-900">{t.bookings.title}</h1>
-        <p className="mt-1 text-sm text-slate-500">{t.bookings.subtitle}</p>
-      </div>
+      <MedcallHeroBanner
+        eyebrow="MEDCALL BOOKINGS OPERATIONS"
+        title={t.bookings.title}
+        subtitle={t.bookings.subtitle}
+        showCubes={false}
+      />
 
       {/* KPI Strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
+        <Card variant="stat">
           <CardContent className="flex items-center justify-between p-4">
             <div>
               <p className="text-xs font-medium text-slate-500">{t.bookings.stats.total}</p>
-              <p className="mt-1 text-2xl font-extrabold text-slate-900">{stats.total}</p>
+              <p className="mt-1 text-2xl font-extrabold text-[#172B3A]">{stats.total}</p>
             </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-medical-50 text-medical-600">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#E8F6FC] to-[#d1eef9] text-[#217FB3]">
               <ClipboardList className="h-5 w-5" />
             </div>
           </CardContent>
         </Card>
-        <Card>
+        <Card variant="stat">
           <CardContent className="flex items-center justify-between p-4">
             <div>
               <p className="text-xs font-medium text-slate-500">{t.bookings.stats.confirmed}</p>
@@ -185,7 +188,7 @@ export function BookingsPage({
             </div>
           </CardContent>
         </Card>
-        <Card>
+        <Card variant="stat">
           <CardContent className="flex items-center justify-between p-4">
             <div>
               <p className="text-xs font-medium text-slate-500">{t.bookings.stats.cancelled}</p>
@@ -196,7 +199,7 @@ export function BookingsPage({
             </div>
           </CardContent>
         </Card>
-        <Card>
+        <Card variant="stat">
           <CardContent className="flex items-center justify-between p-4">
             <div>
               <p className="text-xs font-medium text-slate-500">
