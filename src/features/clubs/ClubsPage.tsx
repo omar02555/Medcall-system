@@ -214,11 +214,29 @@ export function ClubsPage({ openAddOnMount = false, onAddHandled }: ClubsPagePro
                     </td>
 
                     <td className="px-5 py-4 align-top text-xs text-slate-600">
-                      <p className="font-medium text-slate-800">{club.contact_person || '—'}</p>
-                      {club.contact_phone && (
-                        <p dir="ltr" className="mt-0.5 text-start text-slate-500">
-                          {club.contact_phone}
-                        </p>
+                      {club.contacts && club.contacts.length > 0 ? (
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="font-semibold text-slate-800">
+                              {club.contacts[0].contact_name}
+                            </p>
+                            {club.contacts.length > 1 && (
+                              <Badge variant="medical">+{club.contacts.length - 1}</Badge>
+                            )}
+                          </div>
+                          <p dir="ltr" className="text-start text-slate-500">
+                            {club.contacts[0].contact_phone}
+                          </p>
+                        </div>
+                      ) : (
+                        <>
+                          <p className="font-medium text-slate-800">{club.contact_person || '—'}</p>
+                          {club.contact_phone && (
+                            <p dir="ltr" className="mt-0.5 text-start text-slate-500">
+                              {club.contact_phone}
+                            </p>
+                          )}
+                        </>
                       )}
                     </td>
 

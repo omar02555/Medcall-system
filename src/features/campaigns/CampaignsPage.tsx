@@ -391,6 +391,11 @@ export function CampaignsPage({
                               >
                                 {camp.campaign_code}
                               </span>
+                              <Badge variant="medical">
+                                {camp.medical_level === 'LEVEL_3'
+                                  ? t.campaigns.medicalLevels.LEVEL_3
+                                  : t.campaigns.medicalLevels.LEVEL_2}
+                              </Badge>
                               {camp.location && (
                                 <span className="text-xs text-slate-400">{camp.location}</span>
                               )}

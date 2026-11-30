@@ -8,7 +8,7 @@ import { fetchClubsWithSports } from '@/features/clubs/clubsService';
 import { useI18n } from '@/i18n/I18nContext';
 import { buildDefaultCampaignCode, getCairoTodayIso } from '@/lib/cairoDateTime';
 import { mapSupabaseError } from '@/lib/errors';
-import type { CampaignWithStats, Club } from '@/types/domain';
+import type { CampaignMedicalLevel, CampaignWithStats, Club } from '@/types/domain';
 import { createCampaign, updateCampaign } from './campaignsService';
 
 interface CampaignFormModalProps {
@@ -37,6 +37,7 @@ export function CampaignFormModal({
   const [campaignCode, setCampaignCode] = useState('');
   const [codeEditedManually, setCodeEditedManually] = useState(false);
   const [clubId, setClubId] = useState('');
+  const [medicalLevel, setMedicalLevel] = useState<CampaignMedicalLevel>('LEVEL_2');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [location, setLocation] = useState('');
@@ -55,6 +56,7 @@ export function CampaignFormModal({
     setCampaignCode(campaign?.campaign_code ?? buildDefaultCampaignCode('MEDCALL', today));
     setCodeEditedManually(Boolean(campaign));
     setClubId(campaign?.club_id ?? '');
+    setMedicalLevel((campaign?.medical_level as CampaignMedicalLevel) ?? 'LEVEL_2');
     setStartDate(campaign?.start_date ?? today);
     setEndDate(campaign?.end_date ?? today);
     setLocation(campaign?.location ?? '');
@@ -119,6 +121,7 @@ export function CampaignFormModal({
         club_id: clubId,
         campaign_name: campaignName.trim(),
         campaign_code: campaignCode.trim().toUpperCase(),
+        medical_level: medicalLevel,
         location: location.trim() || null,
         description: description.trim() || null,
         start_date: startDate,
@@ -277,6 +280,19 @@ export function CampaignFormModal({
               disabled={saving}
             />
           </div>
+
+          <SelectField
+            id="campaign-medical-level"
+            label={t.campaigns.medicalLevelLabel}
+            requiredLabel={t.common.requiredField}
+            hint={t.campaigns.medicalLevelHint}
+            value={medicalLevel}
+            onChange={(e) => setMedicalLevel(e.target.value as CampaignMedicalLevel)}
+            disabled={saving}
+          >
+            <option value="LEVEL_2">{t.campaigns.medicalLevels.LEVEL_2_FULL}</option>
+            <option value="LEVEL_3">{t.campaigns.medicalLevels.LEVEL_3_FULL}</option>
+          </SelectField>
 
           <TextareaField
             id="campaign-description"

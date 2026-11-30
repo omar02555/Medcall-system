@@ -54,7 +54,7 @@ export async function fetchAllBookings(): Promise<BookingWithDetails[]> {
       *,
       player:players!bookings_player_id_fkey (*),
       club:clubs!bookings_club_id_fkey (id, club_name, club_code),
-      campaign:campaigns!bookings_campaign_id_fkey (id, campaign_name, campaign_code, location, status),
+      campaign:campaigns!bookings_campaign_id_fkey (id, campaign_name, campaign_code, location, status, medical_level),
       sport:sports!bookings_sport_id_fkey (id, sport_name_ar, sport_name_en, sport_code),
       session:campaign_sessions!bookings_session_id_fkey (id, session_date, start_time, end_time, status),
       slot:appointment_slots!bookings_slot_id_fkey (id, start_time, end_time, capacity, booked_count, status),

@@ -22,7 +22,7 @@ import type {
   SportsLevel,
 } from '@/types/domain';
 
-export const MEDCALL_FORM_TEMPLATE_VERSION = 'DRAFT-v1';
+export const MEDCALL_FORM_TEMPLATE_VERSION = 'OFFICIAL-v1';
 
 const COLORS = {
   medicalBlue: rgb(0.01, 0.41, 0.63), // #0369A1
@@ -121,44 +121,66 @@ function drawPageHeaderAndFooter(
     borderWidth: 1,
   });
 
-  // High-res MEDCALL logo on left side of RTL header
-  const logoDims = assets.logoImage.scaleToFit(148, 42);
+  // Left side: MEDCALL logo + Sports Medicine emblem if available
+  const logoDims = assets.logoImage.scaleToFit(116, 36);
   page.drawImage(assets.logoImage, {
     x: margin + 10,
-    y: A4_HEIGHT - 74 - (logoDims.height - 42) / 2,
+    y: A4_HEIGHT - 68,
     width: logoDims.width,
     height: logoDims.height,
   });
+  if (assets.sportsMedImage) {
+    const smDims = assets.sportsMedImage.scaleToFit(42, 42);
+    page.drawImage(assets.sportsMedImage, {
+      x: margin + 132,
+      y: A4_HEIGHT - 76,
+      width: smDims.width,
+      height: smDims.height,
+    });
+  }
 
-  // Main Arabic title & draft notice on right
+  // Right side: Ministry of Youth & Sports emblem if available
+  const titleRightX = assets.ministryImage ? rightX - 66 : rightX - 12;
+  if (assets.ministryImage) {
+    const minDims = assets.ministryImage.scaleToFit(48, 52);
+    page.drawImage(assets.ministryImage, {
+      x: rightX - 58,
+      y: A4_HEIGHT - 84,
+      width: minDims.width,
+      height: minDims.height,
+    });
+  }
+
+  const levelBadgeText =
+    options.booking.campaign.medical_level === 'LEVEL_3'
+      ? 'المستوى الطبي الثالث (الاتحادات الرياضية وبطولات الجمهورية)'
+      : 'المستوى الطبي الثاني (الأكاديميات ومراكز التدريب)';
+
+  // Main Arabic title & official metadata
   drawMixedLine(page, options.titleAr, assets, {
-    xRight: rightX - 12,
-    y: A4_HEIGHT - 52,
-    size: 13.5,
+    xRight: titleRightX,
+    y: A4_HEIGHT - 49,
+    size: 12.5,
     bold: true,
     color: COLORS.medicalBlue,
   });
 
-  drawMixedLine(
-    page,
-    `MEDCALL  |  القافلة: ${options.booking.campaign.campaign_name}  |  النادي: ${options.booking.club.club_name}`,
-    assets,
-    {
-      xRight: rightX - 12,
-      y: A4_HEIGHT - 70,
-      size: 8.2,
-      color: COLORS.textDark,
-    },
-  );
+  drawMixedLine(page, levelBadgeText, assets, {
+    xRight: titleRightX,
+    y: A4_HEIGHT - 67,
+    size: 8.2,
+    bold: true,
+    color: COLORS.textDark,
+  });
 
   drawMixedLine(
     page,
-    `مرجع الحجز: ${options.booking.booking_reference} | نسخة القالب للمراجعة: ${MEDCALL_FORM_TEMPLATE_VERSION}`,
+    `ميدكول للخدمات والاستشارات الطبية  |  س.ت: 157356  |  تليفون: 01002880111 / 02 48831250`,
     assets,
     {
-      xRight: rightX - 12,
-      y: A4_HEIGHT - 86,
-      size: 7.5,
+      xRight: titleRightX,
+      y: A4_HEIGHT - 84,
+      size: 7.2,
       color: COLORS.textMuted,
     },
   );
@@ -173,12 +195,12 @@ function drawPageHeaderAndFooter(
 
   drawMixedLine(
     page,
-    `نموذج إداري مبدئي للطباعة (${MEDCALL_FORM_TEMPLATE_VERSION}) — لا يُغني عن التوقيع والاعتماد الطبي المباشر`,
+    `استمارة MEDCALL الرسمية (${MEDCALL_FORM_TEMPLATE_VERSION}) — قرار وزير الشباب والرياضة 1642 لسنة 2024 وتعديلاته 109 لسنة 2026`,
     assets,
     {
       xRight: rightX,
       y: 25,
-      size: 7,
+      size: 6.8,
       color: COLORS.textMuted,
     },
   );
@@ -239,25 +261,27 @@ function drawMedicalFitnessCertificatePage(
     generatedAtIso,
   });
 
-  // Explicit Draft Review Banner (Section 2 transparency when physical reference is pending)
+  // Official Level Banner
+  const isLevel3 = booking.campaign.medical_level === 'LEVEL_3';
   page.drawRectangle({
     x: margin,
     y: A4_HEIGHT - 122,
     width: contentWidth,
     height: 19,
-    color: COLORS.draftWarnBg,
-    borderColor: COLORS.draftWarnBorder,
+    color: COLORS.softBlueBg,
+    borderColor: COLORS.medicalBlue,
     borderWidth: 0.7,
   });
   drawMixedLine(
     page,
-    'تنبيه: نموذج تحضير مبدئي للمراجعة — تُترك خانات الفحص الطبي والنتائج والاعتماد فارغة لاستيفائها يدوياً بمعرفة الطبيب.',
+    `القافلة: ${booking.campaign.campaign_name}  |  النادي: ${booking.club.club_name}  |  المستوى: ${isLevel3 ? 'المستوى الطبي الثالث' : 'المستوى الطبي الثاني'}`,
     assets,
     {
       xRight: rightX - 8,
       y: A4_HEIGHT - 116,
       size: 7.5,
-      color: COLORS.draftWarnText,
+      bold: true,
+      color: COLORS.medicalBlue,
     },
   );
 
@@ -443,14 +467,50 @@ function drawMedicalFitnessCertificatePage(
 
   cursorY -= tableHeaderH;
 
-  const examRows: Array<{ title: string; subtitle: string; height: number }> = [
-    { title: 'الفحص السريري العام', subtitle: 'Clinical Examination', height: 42 },
-    { title: 'فحص الباطنة', subtitle: 'Internal Medicine Examination', height: 42 },
-    { title: 'فحص القلب الرياضي', subtitle: 'Sports Cardiac Examination', height: 46 },
-    { title: 'رسم القلب الكهربائي (ECG)', subtitle: 'Electrocardiogram', height: 44 },
-    { title: 'الموجات الصوتية للقلب (Echo)', subtitle: 'Echocardiography', height: 44 },
-    { title: 'فحوصات إضافية / توصيات الطبيب', subtitle: 'Additional Examinations / Notes', height: 54 },
-  ];
+  const examRows: Array<{ title: string; subtitle: string; height: number }> = isLevel3
+    ? [
+        {
+          title: 'التاريخ المرضي للاعب والعائلة والكشف الإكلينيكي',
+          subtitle: 'Medical & Family History / Clinical Exam',
+          height: 44,
+        },
+        { title: 'فحص الباطنة (الكشف الباطني)', subtitle: 'Internal Medicine Examination', height: 42 },
+        {
+          title: 'فحص القلب الرياضي: رسم القلب الكهربائي (ECG)',
+          subtitle: 'Sports Cardiology / Electrocardiogram',
+          height: 44,
+        },
+        {
+          title: 'موجات صوتية على القلب (Echo)',
+          subtitle: 'Echocardiography (Level 3 Mandatory)',
+          height: 44,
+        },
+        { title: 'المعمل (صورة دم كاملة - CBC)', subtitle: 'Laboratory Complete Blood Count', height: 44 },
+        {
+          title: 'توصيات الطبيب وملاحظات إضافية',
+          subtitle: 'Additional Notes & Recommendations',
+          height: 50,
+        },
+      ]
+    : [
+        {
+          title: 'التاريخ المرضي للاعب والعائلة والكشف الإكلينيكي',
+          subtitle: 'Medical & Family History / Clinical Exam',
+          height: 50,
+        },
+        { title: 'فحص الباطنة (الكشف الباطني)', subtitle: 'Internal Medicine Examination', height: 50 },
+        {
+          title: 'فحص القلب الرياضي: رسم القلب الكهربائي (ECG)',
+          subtitle: 'Sports Cardiology / Electrocardiogram',
+          height: 52,
+        },
+        { title: 'المعمل (صورة دم كاملة - CBC)', subtitle: 'Laboratory Complete Blood Count', height: 52 },
+        {
+          title: 'توصيات الطبيب وملاحظات إضافية',
+          subtitle: 'Additional Notes & Recommendations',
+          height: 64,
+        },
+      ];
 
   for (let i = 0; i < examRows.length; i++) {
     const row = examRows[i];
@@ -551,10 +611,10 @@ function drawMedicalFitnessCertificatePage(
   const sigBoxH = 88;
   const sigBoxW = (contentWidth - 18) / 4;
   const sigTitles = [
-    { ar: 'توقيع طبيب القلب الرياضي', en: 'Cardiologist Signature' },
+    { ar: 'توقيع طبيب الباطنة والقلب', en: 'Cardiologist & Internal Med.' },
     { ar: 'توقيع المدير الطبي', en: 'Medical Director Signature' },
-    { ar: 'ختم شركة MEDCALL', en: 'Company Official Stamp' },
-    { ar: 'الاعتماد الإداري والتاريخ', en: 'Admin Approval & Date' },
+    { ar: 'خاتم شركة MEDCALL', en: 'Company Official Stamp' },
+    { ar: 'اعتماد وختم الجهة الإدارية', en: 'Admin Approval & Stamp' },
   ];
 
   const sigY = cursorY - sigBoxH - 6;

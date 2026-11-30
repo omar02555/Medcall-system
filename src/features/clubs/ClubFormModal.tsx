@@ -1,21 +1,31 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Plus, Star, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { InputField, SelectField, TextareaField } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { useI18n } from '@/i18n/I18nContext';
 import { mapSupabaseError } from '@/lib/errors';
-import type { Club, EntityStatus } from '@/types/domain';
-import { createClub, updateClub } from './clubsService';
+import type { ClubWithSports, EntityStatus } from '@/types/domain';
+import { createClub, updateClub, type ClubContactInput } from './clubsService';
 
 interface ClubFormModalProps {
   open: boolean;
-  club: Club | null;
+  club: ClubWithSports | null;
   onClose: () => void;
   onSaved: () => Promise<void> | void;
 }
 
 const CODE_REGEX = /^[A-Z0-9][A-Z0-9_-]{1,31}$/;
+
+function createEmptyContact(isPrimary = false): ClubContactInput {
+  return {
+    contact_name: '',
+    contact_phone: '',
+    role_title: '',
+    is_primary: isPrimary,
+  };
+}
 
 export function ClubFormModal({ open, club, onClose, onSaved }: ClubFormModalProps) {
   const { t, lang } = useI18n();
@@ -26,8 +36,7 @@ export function ClubFormModal({ open, club, onClose, onSaved }: ClubFormModalPro
   const [clubCode, setClubCode] = useState('');
   const [logoUrl, setLogoUrl] = useState('');
   const [address, setAddress] = useState('');
-  const [contactPerson, setContactPerson] = useState('');
-  const [contactPhone, setContactPhone] = useState('');
+  const [contacts, setContacts] = useState<ClubContactInput[]>([createEmptyContact(true)]);
   const [description, setDescription] = useState('');
   const [status, setStatus] = useState<EntityStatus>('ACTIVE');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -40,13 +49,64 @@ export function ClubFormModal({ open, club, onClose, onSaved }: ClubFormModalPro
     setClubCode(club?.club_code ?? '');
     setLogoUrl(club?.logo_url ?? '');
     setAddress(club?.address ?? '');
-    setContactPerson(club?.contact_person ?? '');
-    setContactPhone(club?.contact_phone ?? '');
+
+    if (club?.contacts && club.contacts.length > 0) {
+      setContacts(
+        club.contacts.map((c) => ({
+          contact_name: c.contact_name,
+          contact_phone: c.contact_phone,
+          role_title: c.role_title ?? '',
+          is_primary: c.is_primary,
+        })),
+      );
+    } else if (club?.contact_person || club?.contact_phone) {
+      setContacts([
+        {
+          contact_name: club.contact_person ?? '',
+          contact_phone: club.contact_phone ?? '',
+          role_title: '',
+          is_primary: true,
+        },
+      ]);
+    } else {
+      setContacts([createEmptyContact(true)]);
+    }
+
     setDescription(club?.description ?? '');
     setStatus((club?.status as EntityStatus) ?? 'ACTIVE');
     setErrors({});
     setFormError(null);
   }, [club, open]);
+
+  const handleContactChange = (
+    index: number,
+    field: keyof ClubContactInput,
+    value: string | boolean,
+  ) => {
+    setContacts((prev) =>
+      prev.map((item, idx) => {
+        if (field === 'is_primary' && value === true) {
+          return { ...item, is_primary: idx === index };
+        }
+        return idx === index ? { ...item, [field]: value } : item;
+      }),
+    );
+  };
+
+  const handleAddContact = () => {
+    setContacts((prev) => [...prev, createEmptyContact(prev.length === 0)]);
+  };
+
+  const handleRemoveContact = (index: number) => {
+    setContacts((prev) => {
+      if (prev.length <= 1) return [createEmptyContact(true)];
+      const filtered = prev.filter((_, idx) => idx !== index);
+      if (!filtered.some((c) => c.is_primary) && filtered.length > 0) {
+        filtered[0].is_primary = true;
+      }
+      return filtered;
+    });
+  };
 
   const validate = (): boolean => {
     const nextErrors: Record<string, string> = {};
@@ -63,6 +123,20 @@ export function ClubFormModal({ open, club, onClose, onSaved }: ClubFormModalPro
       nextErrors.logoUrl = t.clubs.validation.logoInvalid;
     }
 
+    contacts.forEach((c, idx) => {
+      const hasName = c.contact_name.trim().length > 0;
+      const hasPhone = c.contact_phone.trim().length > 0;
+      const hasRole = (c.role_title ?? '').trim().length > 0;
+      if (hasName || hasPhone || hasRole) {
+        if (c.contact_name.trim().length < 2) {
+          nextErrors[`contact_name_${idx}`] = t.clubs.validation.contactNameRequired;
+        }
+        if (c.contact_phone.trim().length < 5) {
+          nextErrors[`contact_phone_${idx}`] = t.clubs.validation.contactPhoneRequired;
+        }
+      }
+    });
+
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   };
@@ -74,13 +148,26 @@ export function ClubFormModal({ open, club, onClose, onSaved }: ClubFormModalPro
 
     setSaving(true);
     try {
+      const nonEmptyContacts = contacts
+        .map((c) => ({
+          contact_name: c.contact_name.trim(),
+          contact_phone: c.contact_phone.trim(),
+          role_title: c.role_title?.trim() || null,
+          is_primary: Boolean(c.is_primary),
+        }))
+        .filter((c) => c.contact_name.length > 0 || c.contact_phone.length > 0);
+
+      const primary =
+        nonEmptyContacts.find((c) => c.is_primary) ?? nonEmptyContacts[0] ?? null;
+
       const payload = {
         club_name: clubName.trim(),
         club_code: clubCode.trim().toUpperCase(),
         logo_url: logoUrl.trim() || null,
         address: address.trim() || null,
-        contact_person: contactPerson.trim() || null,
-        contact_phone: contactPhone.trim() || null,
+        contact_person: primary?.contact_name || null,
+        contact_phone: primary?.contact_phone || null,
+        contacts: nonEmptyContacts,
         description: description.trim() || null,
         status,
       };
@@ -157,27 +244,89 @@ export function ClubFormModal({ open, club, onClose, onSaved }: ClubFormModalPro
           />
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <InputField
-            id="club-contact-person"
-            label={t.clubs.contactPersonLabel}
-            requiredLabel={t.common.optionalField}
-            placeholder={t.clubs.contactPersonPlaceholder}
-            value={contactPerson}
-            onChange={(e) => setContactPerson(e.target.value)}
-            disabled={saving}
-          />
+        {/* Multiple Club Contacts */}
+        <div className="space-y-3 rounded-2xl border border-[#217FB3]/18 bg-[#E8F6FC]/35 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-bold text-[#172B3A]">{t.clubs.contactsSectionTitle}</p>
+              <p className="text-xs text-slate-500">{t.clubs.contactsSectionSubtitle}</p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              icon={<Plus className="h-3.5 w-3.5" />}
+              onClick={handleAddContact}
+              disabled={saving}
+            >
+              {t.clubs.addContactBtn}
+            </Button>
+          </div>
 
-          <InputField
-            id="club-contact-phone"
-            dir="ltr"
-            label={t.clubs.contactPhoneLabel}
-            requiredLabel={t.common.optionalField}
-            placeholder={t.clubs.contactPhonePlaceholder}
-            value={contactPhone}
-            onChange={(e) => setContactPhone(e.target.value)}
-            disabled={saving}
-          />
+          <div className="space-y-3">
+            {contacts.map((contact, idx) => (
+              <div
+                key={idx}
+                className="rounded-xl border border-[#217FB3]/15 bg-white/95 p-3 shadow-2xs"
+              >
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleContactChange(idx, 'is_primary', true)}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold transition-colors ${
+                      contact.is_primary
+                        ? 'bg-[#217FB3] text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-[#E8F6FC]'
+                    }`}
+                  >
+                    <Star className="h-3 w-3" />
+                    {contact.is_primary ? t.clubs.primaryContactBadge : t.clubs.setPrimaryContact}
+                  </button>
+
+                  {contacts.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveContact(idx)}
+                      className="rounded-lg p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      aria-label={t.clubs.removeContactBtn}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <InputField
+                    id={`club-contact-name-${idx}`}
+                    label={t.clubs.contactPersonLabel}
+                    placeholder={t.clubs.contactPersonPlaceholder}
+                    value={contact.contact_name}
+                    onChange={(e) => handleContactChange(idx, 'contact_name', e.target.value)}
+                    error={errors[`contact_name_${idx}`]}
+                    disabled={saving}
+                  />
+                  <InputField
+                    id={`club-contact-phone-${idx}`}
+                    dir="ltr"
+                    label={t.clubs.contactPhoneLabel}
+                    placeholder={t.clubs.contactPhonePlaceholder}
+                    value={contact.contact_phone}
+                    onChange={(e) => handleContactChange(idx, 'contact_phone', e.target.value)}
+                    error={errors[`contact_phone_${idx}`]}
+                    disabled={saving}
+                  />
+                  <InputField
+                    id={`club-contact-role-${idx}`}
+                    label={t.clubs.contactRoleLabel}
+                    placeholder={t.clubs.contactRolePlaceholder}
+                    value={contact.role_title ?? ''}
+                    onChange={(e) => handleContactChange(idx, 'role_title', e.target.value)}
+                    disabled={saving}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

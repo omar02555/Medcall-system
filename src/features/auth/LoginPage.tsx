@@ -1,11 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import {
   AlertCircle,
-  CalendarClock,
-  ClipboardCheck,
   Eye,
   EyeOff,
-  FileCheck2,
   Globe,
   Lock,
   ShieldCheck,
@@ -21,7 +18,7 @@ import { isSupabaseConfigured } from '@/lib/supabase';
 import { useAuth } from './AuthContext';
 
 export function LoginPage() {
-  const { lang, dir, t, toggleLanguage } = useI18n();
+  const { dir, t, toggleLanguage } = useI18n();
   const { signIn, authError, clearAuthError } = useAuth();
 
   const [email, setEmail] = useState('');
@@ -48,60 +45,17 @@ export function LoginPage() {
     setSubmitting(false);
   };
 
-  const showcaseSteps =
-    lang === 'ar'
-      ? [
-          {
-            num: 1,
-            label: 'تنظيم القوافل الطبية والمواعيد الذكية للأندية',
-            icon: CalendarClock,
-            active: true,
-          },
-          {
-            num: 2,
-            label: 'تسجيل اللاعبين واستيفاء الاستبيانات الطبية',
-            icon: ClipboardCheck,
-            active: false,
-          },
-          {
-            num: 3,
-            label: 'توليد شهادات PDF الرسمية وتقارير Excel الآمنة',
-            icon: FileCheck2,
-            active: false,
-          },
-        ]
-      : [
-          {
-            num: 1,
-            label: 'Organize Medical Campaigns & Smart Slots',
-            icon: CalendarClock,
-            active: true,
-          },
-          {
-            num: 2,
-            label: 'Player Registration & Medical Questionnaires',
-            icon: ClipboardCheck,
-            active: false,
-          },
-          {
-            num: 3,
-            label: 'Generate Official PDFs & Excel Reports',
-            icon: FileCheck2,
-            active: false,
-          },
-        ];
-
   return (
     <div className="medcall-auth-backdrop relative flex min-h-screen items-center justify-center p-4 sm:p-6 lg:p-10">
-      {/* Split frame forced LTR at container level so the MEDCALL showcase panel stays on the LEFT matching reference screenshot */}
+      {/* Split frame forced LTR at container level so the MEDCALL showcase panel stays on the LEFT */}
       <div
         dir="ltr"
         className="medcall-page-enter grid w-full max-w-6xl grid-cols-1 items-stretch gap-6 lg:grid-cols-12 lg:gap-10"
       >
-        {/* LEFT SHOWCASE PANEL: MEDCALL Brand Aura, Logo, 3D Cubes & Step Pills */}
+        {/* LEFT SHOWCASE PANEL: MEDCALL Brand Aura, Logo & 3D Cubes */}
         <section
           aria-label="MEDCALL Brand Showcase"
-          className="medcall-auth-showcase relative flex min-h-[380px] flex-col justify-between rounded-[28px] border border-[#2DBBC7]/25 p-7 sm:p-9 lg:col-span-6 lg:min-h-[640px] lg:p-11"
+          className="medcall-auth-showcase relative flex min-h-[340px] flex-col justify-between rounded-[28px] border border-[#2DBBC7]/25 p-7 sm:p-9 lg:col-span-6 lg:min-h-[640px] lg:p-11"
         >
           <MedcallBrandPattern tone="white" className="absolute inset-0 opacity-45" />
           <AmbientParticles count={6} />
@@ -115,13 +69,13 @@ export function LoginPage() {
             <IsometricCubesCluster compact className="hidden opacity-90 sm:block" />
           </div>
 
-          {/* Center-Bottom Identity Stack matching reference screenshot proportions */}
-          <div dir={dir} className="relative z-10 mt-8 flex flex-col items-center text-center">
-            <div className="mb-4 inline-flex items-center justify-center rounded-2xl border border-white/35 bg-white/95 px-5 py-2.5 shadow-[0_14px_34px_-10px_rgba(45,187,199,0.55)]">
+          {/* Center Identity Stack */}
+          <div dir={dir} className="relative z-10 my-auto flex flex-col items-center py-8 text-center">
+            <div className="mb-5 inline-flex items-center justify-center rounded-2xl border border-white/35 bg-white/95 px-6 py-3 shadow-[0_14px_34px_-10px_rgba(45,187,199,0.55)]">
               <img
                 src="/medcall-logo.png"
                 alt={t.brand.name}
-                className="h-10 w-auto object-contain sm:h-11"
+                className="h-11 w-auto object-contain sm:h-12"
               />
             </div>
 
@@ -129,45 +83,18 @@ export function LoginPage() {
               YOUR HEALTH IS OUR PRIORITY
             </p>
 
-            <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+            <h2 className="mt-4 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
               {t.brand.tagline}
             </h2>
-            <p className="mt-2 max-w-sm text-xs leading-relaxed text-slate-300 sm:text-sm">
+            <p className="mt-2.5 max-w-sm text-xs leading-relaxed text-slate-300 sm:text-sm">
               {t.auth.loginSubtitle}
             </p>
+          </div>
 
-            {/* 3 Vertical Workflow Pills matching reference UI card style */}
-            <div className="mt-7 w-full max-w-sm space-y-2.5 text-start">
-              {showcaseSteps.map((stepItem) => {
-                const StepIcon = stepItem.icon;
-                return (
-                  <div
-                    key={stepItem.num}
-                    className={`flex items-center gap-3 rounded-xl px-4 py-3 text-xs font-semibold transition-all duration-200 ${
-                      stepItem.active
-                        ? 'bg-white text-[#231F20] shadow-[0_12px_28px_-8px_rgba(45,187,199,0.55)]'
-                        : 'border border-white/12 bg-white/[0.07] text-slate-200 backdrop-blur-md hover:border-[#2DBBC7]/35 hover:bg-white/[0.11]'
-                    }`}
-                  >
-                    <span
-                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold ${
-                        stepItem.active
-                          ? 'bg-[#217FB3] text-white'
-                          : 'bg-white/12 text-[#6CD0DC]'
-                      }`}
-                    >
-                      {stepItem.num}
-                    </span>
-                    <span className="flex-1 truncate">{stepItem.label}</span>
-                    <StepIcon
-                      className={`h-4 w-4 shrink-0 ${
-                        stepItem.active ? 'text-[#217FB3]' : 'text-[#2DBBC7]/75'
-                      }`}
-                    />
-                  </div>
-                );
-              })}
-            </div>
+          <div className="relative z-10 flex items-center justify-center">
+            <span className="text-[11px] font-medium tracking-wider text-[#A5DFF0]/75">
+              MEDCALL · SPORTS MEDICAL CAMPAIGNS
+            </span>
           </div>
         </section>
 

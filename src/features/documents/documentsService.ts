@@ -10,6 +10,10 @@ import {
   generateBatchPrintPdf,
   generateSingleBookingPdf,
 } from '@/features/documents/medicalFormPdfGenerator';
+import {
+  buildSafeWordFilename,
+  generateSingleBookingWordDoc,
+} from '@/features/documents/medicalFormWordGenerator';
 import { supabase } from '@/lib/supabase';
 import type {
   BookingWithDetails,
@@ -427,4 +431,34 @@ export async function generateAndPrintBatchForms(
     pdfBlob,
     pageCount: bookings.length * 2,
   };
+}
+
+export async function generateAndDownloadBookingWordDoc(
+  booking: BookingWithDetails,
+): Promise<{ fileName: string; bytes: Uint8Array }> {
+  const { bytes, fileName } = await generateSingleBookingWordDoc(booking);
+  const wordBlob = new Blob([new Uint8Array(bytes)], {
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  });
+  triggerBlobDownload(wordBlob, fileName);
+
+  // Best-effort audit log (graceful if DB constraint hasn't been migrated yet)
+  try {
+    await supabase.from('generated_documents').insert({
+      booking_id: booking.id,
+      player_id: booking.player_id,
+      campaign_id: booking.campaign_id,
+      club_id: booking.club_id,
+      document_type: 'INDIVIDUAL_DOCX',
+      template_version: MEDCALL_FORM_TEMPLATE_VERSION,
+      file_name: fileName || buildSafeWordFilename(booking.player.full_name, booking.booking_reference),
+      storage_path: null,
+      record_count: 1,
+      generation_status: 'GENERATED',
+    });
+  } catch {
+    // Non-blocking for user download
+  }
+
+  return { fileName, bytes };
 }

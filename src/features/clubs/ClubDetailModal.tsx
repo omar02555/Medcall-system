@@ -90,28 +90,46 @@ export function ClubDetailModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="space-y-3">
           <div className="rounded-xl border border-slate-100 p-3.5">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-400">
+            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-400">
               <User className="h-3.5 w-3.5" />
-              {t.clubs.contactPersonLabel}
+              {t.clubs.contactsSectionTitle}
             </div>
-            <p className="mt-1.5 text-sm font-medium text-slate-800">
-              {club.contact_person || '—'}
-            </p>
+            {club.contacts && club.contacts.length > 0 ? (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {club.contacts.map((c) => (
+                  <div
+                    key={c.id}
+                    className="rounded-xl border border-[#217FB3]/15 bg-[#E8F6FC]/35 p-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <p className="text-sm font-bold text-[#172B3A]">{c.contact_name}</p>
+                      {c.is_primary && (
+                        <Badge variant="medical">{t.clubs.primaryContactBadge}</Badge>
+                      )}
+                    </div>
+                    {c.role_title && (
+                      <p className="mt-0.5 text-xs text-slate-500">{c.role_title}</p>
+                    )}
+                    <p
+                      dir="ltr"
+                      className="mt-1.5 flex items-center gap-1.5 text-start text-xs font-semibold text-[#075B87]"
+                    >
+                      <Phone className="h-3 w-3 shrink-0" />
+                      {c.contact_phone}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm font-medium text-slate-800">
+                {club.contact_person || '—'} {club.contact_phone ? `· ${club.contact_phone}` : ''}
+              </p>
+            )}
           </div>
 
           <div className="rounded-xl border border-slate-100 p-3.5">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-400">
-              <Phone className="h-3.5 w-3.5" />
-              {t.clubs.contactPhoneLabel}
-            </div>
-            <p dir="ltr" className="mt-1.5 text-start text-sm font-medium text-slate-800">
-              {club.contact_phone || '—'}
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-slate-100 p-3.5 sm:col-span-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-400">
               <MapPin className="h-3.5 w-3.5" />
               {t.clubs.addressLabel}

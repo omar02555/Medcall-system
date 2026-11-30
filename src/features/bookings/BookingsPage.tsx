@@ -17,7 +17,10 @@ import { useToast } from '@/components/ui/Toast';
 import { MedcallHeroBanner } from '@/components/visual/MedcallVisuals';
 import { BookingDetailModal } from '@/features/bookings/BookingDetailModal';
 import { fetchAllBookings } from '@/features/bookings/bookingsService';
-import { generateIndividualBookingPdfDocument } from '@/features/documents/documentsService';
+import {
+  generateAndDownloadBookingWordDoc,
+  generateIndividualBookingPdfDocument,
+} from '@/features/documents/documentsService';
 import {
   countPositiveQuestionnaireFindings,
   normalizeQuestionnaireAnswers,
@@ -39,6 +42,7 @@ export function BookingsPage({
   const [bookings, setBookings] = useState<BookingWithDetails[]>([]);
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null);
   const [generatingPdfId, setGeneratingPdfId] = useState<string | null>(null);
+  const [generatingWordId, setGeneratingWordId] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
   const [clubFilter, setClubFilter] = useState('ALL');
@@ -426,6 +430,25 @@ export function BookingsPage({
                             }}
                           >
                             {t.bookings.generatePdfBtn}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            icon={<Download className="h-3.5 w-3.5" />}
+                            loading={generatingWordId === b.id}
+                            onClick={async () => {
+                              setGeneratingWordId(b.id);
+                              try {
+                                await generateAndDownloadBookingWordDoc(b);
+                                showToast('success', t.bookings.wordGeneratedSuccess);
+                              } catch (err) {
+                                showToast('error', mapSupabaseError(err, lang));
+                              } finally {
+                                setGeneratingWordId(null);
+                              }
+                            }}
+                          >
+                            {t.bookings.downloadWordBtn}
                           </Button>
                           <Button
                             size="sm"

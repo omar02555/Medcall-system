@@ -23,7 +23,10 @@ import {
   adminUpdateBookingQuestionnaire,
   fetchBookingHistory,
 } from '@/features/bookings/bookingsService';
-import { generateIndividualBookingPdfDocument } from '@/features/documents/documentsService';
+import {
+  generateAndDownloadBookingWordDoc,
+  generateIndividualBookingPdfDocument,
+} from '@/features/documents/documentsService';
 import { MedicalQuestionnaireForm } from '@/features/questionnaires/MedicalQuestionnaireForm';
 import { MedicalQuestionnaireSummary } from '@/features/questionnaires/MedicalQuestionnaireSummary';
 import {
@@ -73,6 +76,7 @@ export function BookingDetailModal({
   const [showRescheduleModal, setShowRescheduleModal] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState(false);
+  const [generatingWord, setGeneratingWord] = useState(false);
   const [printingForm, setPrintingForm] = useState(false);
 
   const loadHistory = useCallback(async (bookingId: string) => {
@@ -311,6 +315,24 @@ export function BookingDetailModal({
                     }}
                   >
                     {t.bookings.downloadPdfBtn}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    icon={<Download className="h-4 w-4" />}
+                    loading={generatingWord}
+                    onClick={async () => {
+                      setGeneratingWord(true);
+                      try {
+                        await generateAndDownloadBookingWordDoc(booking);
+                        showToast('success', t.bookings.wordGeneratedSuccess);
+                      } catch (err) {
+                        showToast('error', mapSupabaseError(err, lang));
+                      } finally {
+                        setGeneratingWord(false);
+                      }
+                    }}
+                  >
+                    {t.bookings.downloadWordBtn}
                   </Button>
                   <Button
                     variant="outline"

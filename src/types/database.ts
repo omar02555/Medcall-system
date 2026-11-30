@@ -388,6 +388,7 @@ export type Database = {
           id: string
           is_active: boolean
           location: string | null
+          medical_level: string
           start_date: string
           status: string
           updated_at: string
@@ -404,6 +405,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           location?: string | null
+          medical_level?: string
           start_date: string
           status?: string
           updated_at?: string
@@ -420,6 +422,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           location?: string | null
+          medical_level?: string
           start_date?: string
           status?: string
           updated_at?: string
@@ -437,6 +440,47 @@ export type Database = {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "admin_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      club_contacts: {
+        Row: {
+          club_id: string
+          contact_name: string
+          contact_phone: string
+          created_at: string
+          id: string
+          is_primary: boolean
+          role_title: string | null
+          updated_at: string
+        }
+        Insert: {
+          club_id: string
+          contact_name: string
+          contact_phone: string
+          created_at?: string
+          id?: string
+          is_primary?: boolean
+          role_title?: string | null
+          updated_at?: string
+        }
+        Update: {
+          club_id?: string
+          contact_name?: string
+          contact_phone?: string
+          created_at?: string
+          id?: string
+          is_primary?: boolean
+          role_title?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "club_contacts_club_id_fkey"
+            columns: ["club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
             referencedColumns: ["id"]
           },
         ]

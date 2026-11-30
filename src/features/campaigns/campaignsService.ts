@@ -4,6 +4,7 @@ import type {
   CalendarSessionItem,
   Campaign,
   CampaignDetails,
+  CampaignMedicalLevel,
   CampaignSession,
   CampaignStatus,
   CampaignWithStats,
@@ -19,6 +20,7 @@ export interface CampaignPayload {
   club_id: string;
   campaign_name: string;
   campaign_code: string;
+  medical_level: CampaignMedicalLevel;
   description?: string | null;
   location?: string | null;
   start_date: string;
@@ -131,6 +133,7 @@ export async function fetchCampaignsWithStats(): Promise<CampaignWithStats[]> {
         location: row.location,
         start_date: row.start_date,
         end_date: row.end_date,
+        medical_level: (row.medical_level as CampaignMedicalLevel) ?? 'LEVEL_2',
         status: row.status,
         is_active: row.is_active,
         booking_token: row.booking_token,
@@ -256,6 +259,7 @@ export async function fetchCampaignDetails(campaignId: string): Promise<Campaign
     location: typedCampaign.location,
     start_date: typedCampaign.start_date,
     end_date: typedCampaign.end_date,
+    medical_level: (typedCampaign.medical_level as CampaignMedicalLevel) ?? 'LEVEL_2',
     status: typedCampaign.status,
     is_active: typedCampaign.is_active,
     booking_token: typedCampaign.booking_token,
@@ -290,6 +294,7 @@ export async function createCampaign(payload: CampaignPayload): Promise<Campaign
       club_id: payload.club_id,
       campaign_name: payload.campaign_name.trim(),
       campaign_code: payload.campaign_code.trim().toUpperCase(),
+      medical_level: payload.medical_level,
       description: payload.description?.trim() || null,
       location: payload.location?.trim() || null,
       start_date: payload.start_date,
@@ -311,6 +316,7 @@ export async function updateCampaign(id: string, payload: CampaignPayload): Prom
       club_id: payload.club_id,
       campaign_name: payload.campaign_name.trim(),
       campaign_code: payload.campaign_code.trim().toUpperCase(),
+      medical_level: payload.medical_level,
       description: payload.description?.trim() || null,
       location: payload.location?.trim() || null,
       start_date: payload.start_date,

@@ -51,6 +51,7 @@ import { mapSupabaseError } from '@/lib/errors';
 import type {
   IdentityDocumentType,
   PlayerGender,
+  BookingWithDetails,
   PublicBookingConfirmation,
   PublicCampaignResponse,
   PublicSessionOption,
@@ -58,6 +59,7 @@ import type {
   QuestionnaireAnswersV1,
   SportsLevel,
 } from '@/types/domain';
+import type { Json } from '@/types/database';
 
 type BookingStep = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
@@ -103,6 +105,9 @@ export function PublicBookingPage({ bookingToken }: { bookingToken: string }) {
   const [stepError, setStepError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmation, setConfirmation] = useState<PublicBookingConfirmation | null>(null);
+  const [confirmedBookingRecord, setConfirmedBookingRecord] = useState<BookingWithDetails | null>(
+    null,
+  );
 
   const loadCampaign = useCallback(async () => {
     if (!bookingToken) {
@@ -355,6 +360,99 @@ export function PublicBookingPage({ bookingToken }: { bookingToken: string }) {
       });
 
       setConfirmation(result);
+
+      const nowIso = new Date().toISOString();
+      const campaignInfo = campaignData?.campaign;
+      const medicalLevel =
+        result.medical_level ?? campaignInfo?.medical_level ?? 'LEVEL_2';
+
+      if (campaignInfo) {
+        const record: BookingWithDetails = {
+          id: result.booking_reference,
+          booking_reference: result.booking_reference,
+          campaign_id: campaignInfo.id ?? '',
+          club_id: '',
+          sport_id: selectedSportId,
+          session_id: selectedSessionId,
+          slot_id: selectedSlotId,
+          player_id: `local-player-${result.booking_reference}`,
+          age_at_examination: result.age_at_examination ?? calculatedAge ?? 0,
+          sports_level: result.sports_level ?? sportsLevel,
+          status: 'CONFIRMED',
+          cancelled_at: null,
+          cancelled_by: null,
+          cancellation_reason: null,
+          created_at: nowIso,
+          updated_at: nowIso,
+          player: {
+            id: `local-player-${result.booking_reference}`,
+            player_code: '',
+            full_name: fullName.trim(),
+            date_of_birth: dateOfBirth,
+            gender,
+            identity_document_type: identityDocumentType,
+            identity_document_number: identityDocumentNumber.trim(),
+            identity_document_normalized: identityDocumentNumber.trim(),
+            phone: phone.trim(),
+            sports_level: sportsLevel,
+            guardian_name: isUnder18 ? guardianName.trim() : null,
+            guardian_phone: isUnder18 ? guardianPhone.trim() : null,
+            guardian_relationship: isUnder18 ? guardianRelationship : null,
+            potential_duplicate_flag: false,
+            potential_duplicate_notes: null,
+            created_at: nowIso,
+            updated_at: nowIso,
+          },
+          club: {
+            id: '',
+            club_name: campaignInfo.club_name,
+            club_code: campaignInfo.club_code ?? '',
+          },
+          campaign: {
+            id: campaignInfo.id ?? '',
+            campaign_name: campaignInfo.campaign_name,
+            campaign_code: campaignInfo.campaign_code ?? '',
+            location: campaignInfo.location,
+            status: 'ACTIVE',
+            medical_level: medicalLevel,
+          },
+          sport: {
+            id: selectedSportId,
+            sport_name_ar: selectedSport?.sport_name_ar ?? result.sport_name_ar,
+            sport_name_en: selectedSport?.sport_name_en ?? result.sport_name_en,
+            sport_code: selectedSport?.sport_code ?? '',
+          },
+          session: {
+            id: selectedSessionId,
+            session_date: selectedSession?.session_date ?? result.session_date,
+            start_time: selectedSession?.start_time ?? result.start_time,
+            end_time: selectedSession?.end_time ?? result.end_time,
+            status: 'OPEN',
+          },
+          slot: {
+            id: selectedSlotId,
+            start_time: selectedSlot?.start_time ?? result.start_time,
+            end_time: selectedSlot?.end_time ?? result.end_time,
+            capacity: selectedSlot?.capacity ?? 1,
+            booked_count: selectedSlot?.booked_count ?? 1,
+            status: selectedSlot?.status ?? 'AVAILABLE',
+          },
+          questionnaire: {
+            id: `local-${result.booking_reference}`,
+            booking_id: result.booking_reference,
+            answers: questionnaireAnswers as unknown as Json,
+            accuracy_declaration: accuracyDeclaration,
+            medical_data_consent: medicalDataConsent,
+            guardian_consent: isUnder18 ? guardianConsent : false,
+            questionnaire_version: QUESTIONNAIRE_VERSION_V1,
+            submitted_at: nowIso,
+            created_at: nowIso,
+            updated_at: nowIso,
+          },
+        };
+        setConfirmedBookingRecord(record);
+      }
+
       setStep(8);
       showToast('success', pb.confirmationTitle);
     } catch (err) {
@@ -380,6 +478,7 @@ export function PublicBookingPage({ bookingToken }: { bookingToken: string }) {
 
   const handleBookAnother = async () => {
     setConfirmation(null);
+    setConfirmedBookingRecord(null);
     setSelectedSportId('');
     setSelectedDate('');
     setSelectedSessionId('');
@@ -567,14 +666,21 @@ export function PublicBookingPage({ bookingToken }: { bookingToken: string }) {
                   title={campaignData.campaign.campaign_name}
                   subtitle={campaignData.campaign.description ?? undefined}
                   badge={
-                    campaignData.campaign.campaign_code ? (
-                      <span
-                        dir="ltr"
-                        className="rounded-lg border border-white/25 bg-white/15 px-2.5 py-0.5 font-mono text-xs font-bold text-white"
-                      >
-                        {campaignData.campaign.campaign_code}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {campaignData.campaign.campaign_code && (
+                        <span
+                          dir="ltr"
+                          className="rounded-lg border border-white/25 bg-white/15 px-2.5 py-0.5 font-mono text-xs font-bold text-white"
+                        >
+                          {campaignData.campaign.campaign_code}
+                        </span>
+                      )}
+                      <span className="rounded-lg border border-cyan-200/40 bg-cyan-500/25 px-2.5 py-0.5 text-xs font-semibold text-white">
+                        {t.campaigns.medicalLevels[
+                          campaignData.campaign.medical_level ?? 'LEVEL_2'
+                        ]}
                       </span>
-                    ) : undefined
+                    </div>
                   }
                   showCubes
                 />
@@ -1206,6 +1312,7 @@ export function PublicBookingPage({ bookingToken }: { bookingToken: string }) {
             {step === 8 && confirmation && (
               <PublicBookingConfirmationCard
                 confirmation={confirmation}
+                bookingRecord={confirmedBookingRecord}
                 onBookAnother={handleBookAnother}
               />
             )}

@@ -15,6 +15,8 @@ export interface PdfAssetBytes {
   sansRegular: Uint8Array;
   sansBold: Uint8Array;
   logoPng: Uint8Array;
+  ministryLogoPng?: Uint8Array;
+  sportsMedLogoPng?: Uint8Array;
 }
 
 export interface EmbeddedPdfAssets {
@@ -23,6 +25,8 @@ export interface EmbeddedPdfAssets {
   sansRegular: PDFFont;
   sansBold: PDFFont;
   logoImage: PDFImage;
+  ministryImage?: PDFImage;
+  sportsMedImage?: PDFImage;
 }
 
 let cachedAssetBytes: PdfAssetBytes | null = null;
@@ -35,16 +39,37 @@ async function fetchBinaryAsset(url: string): Promise<Uint8Array> {
   return new Uint8Array(await response.arrayBuffer());
 }
 
+async function fetchOptionalBinaryAsset(url: string): Promise<Uint8Array | undefined> {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) return undefined;
+    return new Uint8Array(await response.arrayBuffer());
+  } catch {
+    return undefined;
+  }
+}
+
 export async function loadBrowserPdfAssets(): Promise<PdfAssetBytes> {
   if (cachedAssetBytes) return cachedAssetBytes;
-  const [kufiRegular, kufiBold, sansRegular, sansBold, logoPng] = await Promise.all([
-    fetchBinaryAsset('/fonts/DroidKufi-Regular.ttf'),
-    fetchBinaryAsset('/fonts/DroidKufi-Bold.ttf'),
-    fetchBinaryAsset('/fonts/DroidSans.ttf'),
-    fetchBinaryAsset('/fonts/DroidSans-Bold.ttf'),
-    fetchBinaryAsset('/medcall-logo.png'),
-  ]);
-  cachedAssetBytes = { kufiRegular, kufiBold, sansRegular, sansBold, logoPng };
+  const [kufiRegular, kufiBold, sansRegular, sansBold, logoPng, ministryLogoPng, sportsMedLogoPng] =
+    await Promise.all([
+      fetchBinaryAsset('/fonts/DroidKufi-Regular.ttf'),
+      fetchBinaryAsset('/fonts/DroidKufi-Bold.ttf'),
+      fetchBinaryAsset('/fonts/DroidSans.ttf'),
+      fetchBinaryAsset('/fonts/DroidSans-Bold.ttf'),
+      fetchBinaryAsset('/medcall-logo.png'),
+      fetchOptionalBinaryAsset('/forms/ministry-youth-sports.png'),
+      fetchOptionalBinaryAsset('/forms/sports-medicine.png'),
+    ]);
+  cachedAssetBytes = {
+    kufiRegular,
+    kufiBold,
+    sansRegular,
+    sansBold,
+    logoPng,
+    ministryLogoPng,
+    sportsMedLogoPng,
+  };
   return cachedAssetBytes;
 }
 
@@ -54,14 +79,17 @@ export async function embedPdfAssets(
 ): Promise<EmbeddedPdfAssets> {
   const assets = rawAssets ?? (await loadBrowserPdfAssets());
   pdfDoc.registerFontkit(fontkit);
-  const [kufiRegular, kufiBold, sansRegular, sansBold, logoImage] = await Promise.all([
-    pdfDoc.embedFont(assets.kufiRegular),
-    pdfDoc.embedFont(assets.kufiBold),
-    pdfDoc.embedFont(assets.sansRegular),
-    pdfDoc.embedFont(assets.sansBold),
-    pdfDoc.embedPng(assets.logoPng),
-  ]);
-  return { kufiRegular, kufiBold, sansRegular, sansBold, logoImage };
+  const [kufiRegular, kufiBold, sansRegular, sansBold, logoImage, ministryImage, sportsMedImage] =
+    await Promise.all([
+      pdfDoc.embedFont(assets.kufiRegular),
+      pdfDoc.embedFont(assets.kufiBold),
+      pdfDoc.embedFont(assets.sansRegular),
+      pdfDoc.embedFont(assets.sansBold),
+      pdfDoc.embedPng(assets.logoPng),
+      assets.ministryLogoPng ? pdfDoc.embedPng(assets.ministryLogoPng) : Promise.resolve(undefined),
+      assets.sportsMedLogoPng ? pdfDoc.embedPng(assets.sportsMedLogoPng) : Promise.resolve(undefined),
+    ]);
+  return { kufiRegular, kufiBold, sansRegular, sansBold, logoImage, ministryImage, sportsMedImage };
 }
 
 function isArabicGlyph(ch: string): boolean {

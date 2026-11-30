@@ -290,6 +290,11 @@ export function CampaignDetailsPage({
         subtitle={details.description ?? t.campaigns.details.overviewTitle}
         badge={
           <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="medical">
+              {details.medical_level === 'LEVEL_3'
+                ? t.campaigns.medicalLevels.LEVEL_3
+                : t.campaigns.medicalLevels.LEVEL_2}
+            </Badge>
             <CampaignStatusBadge status={details.status} />
             <Badge variant={details.is_active ? 'success' : 'neutral'}>
               {details.is_active ? t.campaigns.availableState : t.campaigns.pausedState}

@@ -1,5 +1,11 @@
 import { Building2, CalendarDays, CheckCircle2, Clock, MapPin, Printer, RotateCcw, Trophy, User } from 'lucide-react';
+import { useState } from 'react';
+import { FileDown, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { generateSingleBookingPdf } from '@/features/documents/medicalFormPdfGenerator';
+import { generateSingleBookingWordDoc } from '@/features/documents/medicalFormWordGenerator';
+import { triggerBlobDownload } from '@/features/documents/documentsService';
+import type { BookingWithDetails } from '@/types/domain';
 import { Card, CardContent } from '@/components/ui/Card';
 import { MedcallBrandPattern } from '@/components/visual/MedcallVisuals';
 import { formatCairoDateOnly, formatTimeDisplay } from '@/lib/cairoDateTime';
@@ -8,13 +14,50 @@ import type { PublicBookingConfirmation } from '@/types/domain';
 
 interface PublicBookingConfirmationCardProps {
   confirmation: PublicBookingConfirmation;
+  bookingRecord?: BookingWithDetails | null;
   onBookAnother: () => void;
 }
 
 export function PublicBookingConfirmationCard({
   confirmation,
+  bookingRecord,
   onBookAnother,
 }: PublicBookingConfirmationCardProps) {
+  const [downloadingWord, setDownloadingWord] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  const handleDownloadWord = async () => {
+    if (!bookingRecord) return;
+    setDownloadingWord(true);
+    setDownloadError(null);
+    try {
+      const { bytes, fileName } = await generateSingleBookingWordDoc(bookingRecord);
+      const blob = new Blob([new Uint8Array(bytes)], {
+        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      });
+      triggerBlobDownload(blob, fileName);
+    } catch (err) {
+      setDownloadError(err instanceof Error ? err.message : 'Download failed');
+    } finally {
+      setDownloadingWord(false);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!bookingRecord) return;
+    setDownloadingPdf(true);
+    setDownloadError(null);
+    try {
+      const { bytes, fileName } = await generateSingleBookingPdf(bookingRecord);
+      const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
+      triggerBlobDownload(blob, fileName);
+    } catch (err) {
+      setDownloadError(err instanceof Error ? err.message : 'Download failed');
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
   const { lang, t } = useI18n();
   const pb = t.publicBooking;
   const sportName = lang === 'ar' ? confirmation.sport_name_ar : confirmation.sport_name_en;
@@ -101,6 +144,33 @@ export function PublicBookingConfirmationCard({
             <MapPin className="h-4.5 w-4.5 shrink-0 text-medical-600" />
             <span className="font-semibold">{pb.locationLabel}:</span>
             <span>{confirmation.location}</span>
+          </div>
+        )}
+
+        {bookingRecord && (
+          <div className="rounded-xl border border-[#168BC0]/25 bg-[#E8F6FC]/70 p-4 print:hidden">
+            <p className="mb-3 text-xs font-medium text-[#075B87]">{pb.downloadFormHint}</p>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Button
+                variant="primary"
+                icon={<FileText className="h-4 w-4" />}
+                loading={downloadingWord}
+                onClick={() => void handleDownloadWord()}
+              >
+                {pb.downloadWordBtn}
+              </Button>
+              <Button
+                variant="outline"
+                icon={<FileDown className="h-4 w-4" />}
+                loading={downloadingPdf}
+                onClick={() => void handleDownloadPdf()}
+              >
+                {pb.downloadPdfBtn}
+              </Button>
+            </div>
+            {downloadError && (
+              <p className="mt-2 text-xs font-medium text-red-600">{downloadError}</p>
+            )}
           </div>
         )}
 

@@ -2,6 +2,7 @@ import type { Tables } from './database';
 
 export type EntityStatus = 'ACTIVE' | 'INACTIVE';
 export type CampaignStatus = 'DRAFT' | 'PUBLISHED' | 'COMPLETED' | 'CANCELLED';
+export type CampaignMedicalLevel = 'LEVEL_2' | 'LEVEL_3';
 export type SessionStatus = 'OPEN' | 'CLOSED' | 'CANCELLED';
 export type SlotStatus = 'AVAILABLE' | 'FULL' | 'CLOSED';
 
@@ -20,6 +21,7 @@ export type PainLocationCode = 'KNEE' | 'ANKLE' | 'BACK' | 'SHOULDER' | 'OTHER';
 
 export type AdminProfile = Tables<'admin_profiles'>;
 export type Club = Tables<'clubs'>;
+export type ClubContact = Tables<'club_contacts'>;
 export type Sport = Tables<'sports'>;
 export type ClubSport = Tables<'club_sports'>;
 export type AuditLog = Tables<'audit_logs'>;
@@ -85,6 +87,7 @@ export interface PublicCampaignInfo {
   location: string | null;
   start_date: string;
   end_date: string;
+  medical_level?: CampaignMedicalLevel;
   club_name: string;
   club_code?: string;
   logo_url?: string | null;
@@ -140,6 +143,7 @@ export interface PublicBookingConfirmation {
   location: string | null;
   age_at_examination: number;
   sports_level: SportsLevel;
+  medical_level?: CampaignMedicalLevel;
 }
 
 export interface BookingHistoryWithAdmin extends BookingHistory {
@@ -153,7 +157,7 @@ export interface BookingHistoryWithAdmin extends BookingHistory {
 export interface BookingWithDetails extends Booking {
   player: Player;
   club: Pick<Club, 'id' | 'club_name' | 'club_code'>;
-  campaign: Pick<Campaign, 'id' | 'campaign_name' | 'campaign_code' | 'location' | 'status'>;
+  campaign: Pick<Campaign, 'id' | 'campaign_name' | 'campaign_code' | 'location' | 'status' | 'medical_level'>;
   sport: Pick<Sport, 'id' | 'sport_name_ar' | 'sport_name_en' | 'sport_code'>;
   session: Pick<CampaignSession, 'id' | 'session_date' | 'start_time' | 'end_time' | 'status'>;
   slot: Pick<AppointmentSlot, 'id' | 'start_time' | 'end_time' | 'capacity' | 'booked_count' | 'status'>;
@@ -162,7 +166,7 @@ export interface BookingWithDetails extends Booking {
 
 export interface PlayerBookingSummary extends Booking {
   club: Pick<Club, 'id' | 'club_name' | 'club_code'>;
-  campaign: Pick<Campaign, 'id' | 'campaign_name' | 'campaign_code' | 'location' | 'status'>;
+  campaign: Pick<Campaign, 'id' | 'campaign_name' | 'campaign_code' | 'location' | 'status' | 'medical_level'>;
   sport: Pick<Sport, 'id' | 'sport_name_ar' | 'sport_name_en' | 'sport_code'>;
   session: Pick<CampaignSession, 'id' | 'session_date' | 'start_time' | 'end_time'>;
   slot: Pick<AppointmentSlot, 'id' | 'start_time' | 'end_time'>;
@@ -191,6 +195,7 @@ export interface LinkedClubSummary {
 
 export interface ClubWithSports extends Club {
   linkedSports: LinkedSportSummary[];
+  contacts: ClubContact[];
 }
 
 export interface SportWithClubs extends Sport {
@@ -290,6 +295,7 @@ export type AppSectionId =
 
 export type DocumentType =
   | 'INDIVIDUAL_PDF'
+  | 'INDIVIDUAL_DOCX'
   | 'BULK_ZIP'
   | 'PRINT_BATCH'
   | 'DAILY_EXCEL'
