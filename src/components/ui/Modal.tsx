@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 interface ModalProps {
@@ -29,20 +30,26 @@ export function Modal({
   useEffect(() => {
     if (!open) return;
 
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#081926]/50 p-4 backdrop-blur-xs transition-opacity"
+      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[#081926]/55 p-4 backdrop-blur-xs transition-opacity"
       role="dialog"
       aria-modal="true"
       aria-labelledby="medcall-modal-title"
@@ -51,9 +58,9 @@ export function Modal({
       }}
     >
       <div
-        className={`medcall-modal-panel flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl border border-[#2DBBC7]/25 bg-white/95 shadow-[0_28px_60px_-18px_rgba(7,91,135,0.35)] backdrop-blur-md ${SIZE_CLASSES[size]}`}
+        className={`medcall-modal-panel my-auto flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-2xl border border-[#2DBBC7]/25 bg-white/95 shadow-[0_28px_60px_-18px_rgba(7,91,135,0.35)] backdrop-blur-md ${SIZE_CLASSES[size]}`}
       >
-        <div className="relative flex items-start justify-between gap-4 border-b border-[#217FB3]/12 bg-gradient-to-l from-[#E8F6FC]/70 to-white px-6 py-4">
+        <div className="relative flex shrink-0 items-start justify-between gap-4 border-b border-[#217FB3]/12 bg-gradient-to-l from-[#E8F6FC]/70 to-white px-6 py-4">
           <div className="min-w-0">
             <h3 id="medcall-modal-title" className="text-lg font-bold text-[#172B3A]">
               {title}
@@ -70,14 +77,15 @@ export function Modal({
           </button>
         </div>
 
-        <div className="overflow-y-auto px-6 py-5">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
 
         {footer && (
-          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[#217FB3]/10 bg-[#f7fbfd] px-6 py-3.5">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-[#217FB3]/10 bg-[#f7fbfd] px-6 py-3.5">
             {footer}
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
