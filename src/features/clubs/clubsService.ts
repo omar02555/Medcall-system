@@ -2,9 +2,12 @@ import {
   cleanClubDescription,
   encodeClubDescriptionWithGovernorate,
   extractClubGovernorate,
+  extractEncodedClubContacts,
 } from '@/lib/campaignMetadata';
 import { supabase } from '@/lib/supabase';
 import type { Club, ClubContact, ClubWithSports, EntityStatus, Sport } from '@/types/domain';
+
+let clubContactsTableAvailable: boolean | null = null;
 
 export interface ClubContactInput {
   contact_name: string;
@@ -35,6 +38,19 @@ interface RawClubQueryRow extends Club {
 }
 
 function buildFallbackContacts(row: Club): ClubContact[] {
+  const encoded = extractEncodedClubContacts(row.description);
+  if (encoded.length > 0) {
+    return encoded.map((c, idx) => ({
+      id: `${row.id}-enc-${idx}`,
+      club_id: row.id,
+      contact_name: c.contact_name || '—',
+      contact_phone: c.contact_phone || '—',
+      role_title: c.role_title,
+      is_primary: c.is_primary,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+    }));
+  }
   if (!row.contact_person && !row.contact_phone) return [];
   return [
     {
@@ -53,43 +69,62 @@ function buildFallbackContacts(row: Club): ClubContact[] {
 export async function fetchClubsWithSports(): Promise<ClubWithSports[]> {
   let rawRows: RawClubQueryRow[] = [];
 
-  const { data, error } = await supabase
-    .from('clubs')
-    .select(
-      `
-      *,
-      club_sports (
-        id,
-        sport:sports (*)
-      ),
-      club_contacts (*)
-    `,
-    )
-    .order('created_at', { ascending: false });
-
-  if (error) {
-    // Graceful fallback if club_contacts migration hasn't been applied yet
-    const msg = error.message?.toLowerCase() ?? '';
-    if (msg.includes('club_contacts') || error.code === 'PGRST200' || error.code === '42P01') {
-      const { data: legacyData, error: legacyErr } = await supabase
-        .from('clubs')
-        .select(
-          `
-          *,
-          club_sports (
-            id,
-            sport:sports (*)
-          )
-        `,
+  if (clubContactsTableAvailable === false) {
+    const { data: legacyData, error: legacyErr } = await supabase
+      .from('clubs')
+      .select(
+        `
+        *,
+        club_sports (
+          id,
+          sport:sports (*)
         )
-        .order('created_at', { ascending: false });
-      if (legacyErr) throw legacyErr;
-      rawRows = (legacyData ?? []) as unknown as RawClubQueryRow[];
-    } else {
-      throw error;
-    }
+      `,
+      )
+      .order('created_at', { ascending: false });
+    if (legacyErr) throw legacyErr;
+    rawRows = (legacyData ?? []) as unknown as RawClubQueryRow[];
   } else {
-    rawRows = (data ?? []) as unknown as RawClubQueryRow[];
+    const { data, error } = await supabase
+      .from('clubs')
+      .select(
+        `
+        *,
+        club_sports (
+          id,
+          sport:sports (*)
+        ),
+        club_contacts (*)
+      `,
+      )
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      // Graceful fallback if club_contacts migration hasn't been applied yet
+      const msg = error.message?.toLowerCase() ?? '';
+      if (msg.includes('club_contacts') || error.code === 'PGRST200' || error.code === '42P01') {
+        clubContactsTableAvailable = false;
+        const { data: legacyData, error: legacyErr } = await supabase
+          .from('clubs')
+          .select(
+            `
+            *,
+            club_sports (
+              id,
+              sport:sports (*)
+            )
+          `,
+          )
+          .order('created_at', { ascending: false });
+        if (legacyErr) throw legacyErr;
+        rawRows = (legacyData ?? []) as unknown as RawClubQueryRow[];
+      } else {
+        throw error;
+      }
+    } else {
+      clubContactsTableAvailable = true;
+      rawRows = (data ?? []) as unknown as RawClubQueryRow[];
+    }
   }
 
   return rawRows.map((row) => {
@@ -138,10 +173,15 @@ async function syncClubContacts(clubId: string, contacts: ClubContactInput[]): P
     cleaned[0].is_primary = true;
   }
 
+  if (clubContactsTableAvailable === false) {
+    return;
+  }
+
   const { error: delErr } = await supabase.from('club_contacts').delete().eq('club_id', clubId);
   if (delErr) {
     const msg = delErr.message?.toLowerCase() ?? '';
     if (msg.includes('club_contacts') || delErr.code === '42P01' || delErr.code === 'PGRST205') {
+      clubContactsTableAvailable = false;
       return;
     }
     throw delErr;
@@ -174,7 +214,16 @@ export async function createClub(payload: ClubPayload): Promise<Club> {
       address: payload.address?.trim() || null,
       contact_person: primary?.contact_name.trim() || payload.contact_person?.trim() || null,
       contact_phone: primary?.contact_phone.trim() || payload.contact_phone?.trim() || null,
-      description: encodeClubDescriptionWithGovernorate(payload.description, payload.governorate),
+      description: encodeClubDescriptionWithGovernorate(
+        payload.description,
+        payload.governorate,
+        (payload.contacts ?? []).map((c) => ({
+          contact_name: c.contact_name.trim(),
+          contact_phone: c.contact_phone.trim(),
+          role_title: c.role_title?.trim() || null,
+          is_primary: Boolean(c.is_primary),
+        })),
+      ),
       status: payload.status,
     })
     .select('*')
@@ -201,7 +250,16 @@ export async function updateClub(id: string, payload: ClubPayload): Promise<Club
       address: payload.address?.trim() || null,
       contact_person: primary?.contact_name.trim() || payload.contact_person?.trim() || null,
       contact_phone: primary?.contact_phone.trim() || payload.contact_phone?.trim() || null,
-      description: encodeClubDescriptionWithGovernorate(payload.description, payload.governorate),
+      description: encodeClubDescriptionWithGovernorate(
+        payload.description,
+        payload.governorate,
+        (payload.contacts ?? []).map((c) => ({
+          contact_name: c.contact_name.trim(),
+          contact_phone: c.contact_phone.trim(),
+          role_title: c.role_title?.trim() || null,
+          is_primary: Boolean(c.is_primary),
+        })),
+      ),
       status: payload.status,
     })
     .eq('id', id)

@@ -151,6 +151,25 @@ export function CampaignDetailsPage({
     return Array.from(map.entries()).map(([id, info]) => ({ id, ...info }));
   }, [details, lang]);
 
+  const availableCampaignDates = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of details?.sessions ?? []) set.add(s.session_date);
+    for (const b of campaignBookings) {
+      if (b.session?.session_date) set.add(b.session.session_date);
+    }
+    return Array.from(set).sort();
+  }, [details, campaignBookings]);
+
+  const confirmedForExport = useMemo(
+    () =>
+      campaignBookings.filter(
+        (b) =>
+          b.status === 'CONFIRMED' &&
+          (exportDay === 'ALL' || b.session?.session_date === exportDay),
+      ),
+    [campaignBookings, exportDay],
+  );
+
   const handleCopyFutureLink = async () => {
     if (!details) return;
     const url = `${window.location.origin}${getFutureBookingPath(details.booking_token)}`;
@@ -293,25 +312,6 @@ export function CampaignDetailsPage({
   })();
 
   const dayCalendarSessions = details.sessions.filter((s) => s.session_date === calSelectedDate);
-
-  const availableCampaignDates = useMemo(() => {
-    const set = new Set<string>();
-    for (const s of details.sessions) set.add(s.session_date);
-    for (const b of campaignBookings) {
-      if (b.session?.session_date) set.add(b.session.session_date);
-    }
-    return Array.from(set).sort();
-  }, [details.sessions, campaignBookings]);
-
-  const confirmedForExport = useMemo(
-    () =>
-      campaignBookings.filter(
-        (b) =>
-          b.status === 'CONFIRMED' &&
-          (exportDay === 'ALL' || b.session.session_date === exportDay),
-      ),
-    [campaignBookings, exportDay],
-  );
 
   const handleExportCampaignExcel = async () => {
     setExportingExcel(true);
@@ -738,7 +738,7 @@ export function CampaignDetailsPage({
                   </option>
                   {availableCampaignDates.map((d) => {
                     const count = campaignBookings.filter(
-                      (b) => b.status === 'CONFIRMED' && b.session.session_date === d,
+                      (b) => b.status === 'CONFIRMED' && b.session?.session_date === d,
                     ).length;
                     return (
                       <option key={d} value={d}>

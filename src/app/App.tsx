@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AdminShell } from '@/components/layout/AdminShell';
+import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { FullPageLoader } from '@/components/ui/Spinner';
 import { ToastProvider } from '@/components/ui/Toast';
 import { AuthProvider, useAuth } from '@/features/auth/AuthContext';
@@ -58,57 +59,59 @@ function AuthenticatedWorkspace() {
         setActiveSection(section);
       }}
     >
-      {activeSection === 'dashboard' && (
-        <DashboardPage
-          onNavigate={setActiveSection}
-          onQuickAddCampaign={handleQuickAddCampaign}
-          onQuickAddClub={handleQuickAddClub}
-          onQuickAddSport={handleQuickAddSport}
-        />
-      )}
+      <ErrorBoundary resetKey={activeSection}>
+        {activeSection === 'dashboard' && (
+          <DashboardPage
+            onNavigate={setActiveSection}
+            onQuickAddCampaign={handleQuickAddCampaign}
+            onQuickAddClub={handleQuickAddClub}
+            onQuickAddSport={handleQuickAddSport}
+          />
+        )}
 
-      {activeSection === 'clubs' && (
-        <ClubsPage
-          openAddOnMount={openAddClub}
-          onAddHandled={() => setOpenAddClub(false)}
-        />
-      )}
+        {activeSection === 'clubs' && (
+          <ClubsPage
+            openAddOnMount={openAddClub}
+            onAddHandled={() => setOpenAddClub(false)}
+          />
+        )}
 
-      {activeSection === 'sports' && (
-        <SportsPage
-          openAddOnMount={openAddSport}
-          onAddHandled={() => setOpenAddSport(false)}
-        />
-      )}
+        {activeSection === 'sports' && (
+          <SportsPage
+            openAddOnMount={openAddSport}
+            onAddHandled={() => setOpenAddSport(false)}
+          />
+        )}
 
-      {activeSection === 'campaigns' && (
-        <CampaignsPage
-          openAddOnMount={openAddCampaign}
-          onAddHandled={() => setOpenAddCampaign(false)}
-        />
-      )}
+        {activeSection === 'campaigns' && (
+          <CampaignsPage
+            openAddOnMount={openAddCampaign}
+            onAddHandled={() => setOpenAddCampaign(false)}
+          />
+        )}
 
-      {activeSection === 'bookings' && (
-        <BookingsPage
-          onOpenPlayerProfile={(playerId) => {
-            setSelectedPlayerId(playerId);
-            setActiveSection('players');
-          }}
-        />
-      )}
+        {activeSection === 'bookings' && (
+          <BookingsPage
+            onOpenPlayerProfile={(playerId) => {
+              setSelectedPlayerId(playerId);
+              setActiveSection('players');
+            }}
+          />
+        )}
 
-      {activeSection === 'players' && (
-        <PlayersPage
-          selectedPlayerId={selectedPlayerId}
-          onSelectPlayerId={setSelectedPlayerId}
-        />
-      )}
+        {activeSection === 'players' && (
+          <PlayersPage
+            selectedPlayerId={selectedPlayerId}
+            onSelectPlayerId={setSelectedPlayerId}
+          />
+        )}
 
-      {activeSection === 'forms' && <FormsCenterPage />}
+        {activeSection === 'forms' && <FormsCenterPage />}
 
-      {activeSection === 'reports' && <ReportsPage />}
+        {activeSection === 'reports' && <ReportsPage />}
 
-      {activeSection === 'settings' && <SettingsPage />}
+        {activeSection === 'settings' && <SettingsPage />}
+      </ErrorBoundary>
     </AdminShell>
   );
 }
@@ -133,17 +136,19 @@ export function App() {
   const publicBookingToken = resolvePublicBookingToken();
 
   return (
-    <I18nProvider>
-      <ToastProvider>
-        {publicBookingToken !== null ? (
-          <PublicBookingPage bookingToken={publicBookingToken} />
-        ) : (
-          <AuthProvider>
-            <AuthenticatedWorkspace />
-          </AuthProvider>
-        )}
-      </ToastProvider>
-    </I18nProvider>
+    <ErrorBoundary>
+      <I18nProvider>
+        <ToastProvider>
+          {publicBookingToken !== null ? (
+            <PublicBookingPage bookingToken={publicBookingToken} />
+          ) : (
+            <AuthProvider>
+              <AuthenticatedWorkspace />
+            </AuthProvider>
+          )}
+        </ToastProvider>
+      </I18nProvider>
+    </ErrorBoundary>
   );
 }
 

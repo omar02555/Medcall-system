@@ -2,6 +2,14 @@ import type { CampaignMedicalLevel } from '@/types/domain';
 
 const MED_LEVEL_TAG_RE = /\s*\[MED_LEVEL:(LEVEL_2|LEVEL_3)\]\s*/g;
 const GOV_TAG_RE = /\s*\[GOV:([^\]]+)\]\s*/g;
+const CONTACTS_TAG_RE = /\s*\[CONTACTS:([A-Za-z0-9+/=_-]+)\]\s*/g;
+
+export interface EncodedClubContact {
+  contact_name: string;
+  contact_phone: string;
+  role_title: string | null;
+  is_primary: boolean;
+}
 
 export const EGYPT_GOVERNORATES = [
   'القاهرة',
@@ -100,16 +108,52 @@ export function extractClubGovernorate(raw?: {
 
 export function cleanClubDescription(description?: string | null): string | null {
   if (!description) return null;
-  const cleaned = description.replace(GOV_TAG_RE, ' ').trim();
+  const cleaned = description
+    .replace(GOV_TAG_RE, ' ')
+    .replace(CONTACTS_TAG_RE, ' ')
+    .trim();
   return cleaned.length > 0 ? cleaned : null;
+}
+
+export function extractEncodedClubContacts(description?: string | null): EncodedClubContact[] {
+  if (!description) return [];
+  const match = description.match(/\[CONTACTS:([A-Za-z0-9+/=_-]+)\]/);
+  if (!match?.[1]) return [];
+  try {
+    const json = decodeURIComponent(escape(atob(match[1])));
+    const parsed = JSON.parse(json);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((c) => c && typeof c === 'object')
+      .map((c) => ({
+        contact_name: typeof c.contact_name === 'string' ? c.contact_name : '',
+        contact_phone: typeof c.contact_phone === 'string' ? c.contact_phone : '',
+        role_title: typeof c.role_title === 'string' && c.role_title ? c.role_title : null,
+        is_primary: Boolean(c.is_primary),
+      }))
+      .filter((c) => c.contact_name || c.contact_phone);
+  } catch {
+    return [];
+  }
 }
 
 export function encodeClubDescriptionWithGovernorate(
   description: string | null | undefined,
   governorate: string | null | undefined,
+  contacts?: EncodedClubContact[],
 ): string | null {
   const base = cleanClubDescription(description);
   const gov = governorate?.trim();
-  if (!gov) return base;
-  return base ? `${base}\n[GOV:${gov}]` : `[GOV:${gov}]`;
+  const parts: string[] = [];
+  if (base) parts.push(base);
+  if (gov) parts.push(`[GOV:${gov}]`);
+  if (contacts && contacts.length > 0) {
+    try {
+      const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(contacts))));
+      parts.push(`[CONTACTS:${b64}]`);
+    } catch {
+      // Ignore encoding error
+    }
+  }
+  return parts.length > 0 ? parts.join('\n') : null;
 }

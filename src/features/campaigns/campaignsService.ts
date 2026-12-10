@@ -292,6 +292,8 @@ export async function fetchCampaignDetails(campaignId: string): Promise<Campaign
   };
 }
 
+let medicalLevelColumnAvailable: boolean | null = null;
+
 function isMissingMedicalLevelColumnError(err: { message?: string; code?: string } | null): boolean {
   if (!err) return false;
   const msg = (err.message ?? '').toLowerCase();
@@ -315,6 +317,23 @@ export async function createCampaign(payload: CampaignPayload): Promise<Campaign
     payload.medical_level,
   );
 
+  if (medicalLevelColumnAvailable === false) {
+    const { data: fallbackData, error: fallbackErr } = await supabase
+      .from('campaigns')
+      .insert({
+        ...baseFields,
+        description: encodedDescription,
+      })
+      .select('*')
+      .single();
+    if (fallbackErr) throw fallbackErr;
+    return {
+      ...fallbackData,
+      description: cleanCampaignDescription(fallbackData.description),
+      medical_level: extractCampaignMedicalLevel(fallbackData),
+    } as Campaign;
+  }
+
   const { data, error } = await supabase
     .from('campaigns')
     .insert({
@@ -327,6 +346,7 @@ export async function createCampaign(payload: CampaignPayload): Promise<Campaign
 
   if (error) {
     if (isMissingMedicalLevelColumnError(error)) {
+      medicalLevelColumnAvailable = false;
       const { data: fallbackData, error: fallbackErr } = await supabase
         .from('campaigns')
         .insert({
@@ -344,6 +364,7 @@ export async function createCampaign(payload: CampaignPayload): Promise<Campaign
     }
     throw error;
   }
+  medicalLevelColumnAvailable = true;
   return {
     ...data,
     description: cleanCampaignDescription(data.description),
@@ -367,6 +388,24 @@ export async function updateCampaign(id: string, payload: CampaignPayload): Prom
     payload.medical_level,
   );
 
+  if (medicalLevelColumnAvailable === false) {
+    const { data: fallbackData, error: fallbackErr } = await supabase
+      .from('campaigns')
+      .update({
+        ...baseFields,
+        description: encodedDescription,
+      })
+      .eq('id', id)
+      .select('*')
+      .single();
+    if (fallbackErr) throw fallbackErr;
+    return {
+      ...fallbackData,
+      description: cleanCampaignDescription(fallbackData.description),
+      medical_level: extractCampaignMedicalLevel(fallbackData),
+    } as Campaign;
+  }
+
   const { data, error } = await supabase
     .from('campaigns')
     .update({
@@ -380,6 +419,7 @@ export async function updateCampaign(id: string, payload: CampaignPayload): Prom
 
   if (error) {
     if (isMissingMedicalLevelColumnError(error)) {
+      medicalLevelColumnAvailable = false;
       const { data: fallbackData, error: fallbackErr } = await supabase
         .from('campaigns')
         .update({
@@ -398,6 +438,7 @@ export async function updateCampaign(id: string, payload: CampaignPayload): Prom
     }
     throw error;
   }
+  medicalLevelColumnAvailable = true;
   return {
     ...data,
     description: cleanCampaignDescription(data.description),
