@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/((?!assets/|templates/|fonts/|forms/|medcall-logo\\.png).*)",
+      "destination": "/index.html"
+    }
+  ]
+}

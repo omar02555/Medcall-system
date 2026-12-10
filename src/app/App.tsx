@@ -129,6 +129,25 @@ function resolvePublicBookingToken(): string | null {
       return pathname.slice('/book/'.length).replace(/\/+$/, '');
     }
   }
+
+  const searchParams = new URLSearchParams(window.location.search);
+  const queryToken = searchParams.get('book');
+  if (queryToken !== null) {
+    return queryToken.trim();
+  }
+
+  const hash = window.location.hash.replace(/^#/, '');
+  if (hash === '/book' || hash === '/book/') {
+    return '';
+  }
+  if (hash.startsWith('/book/')) {
+    try {
+      return decodeURIComponent(hash.slice('/book/'.length).replace(/\/+$/, ''));
+    } catch {
+      return hash.slice('/book/'.length).replace(/\/+$/, '');
+    }
+  }
+
   return null;
 }
 
