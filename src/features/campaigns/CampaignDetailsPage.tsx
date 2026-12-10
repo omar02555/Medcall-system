@@ -9,6 +9,8 @@ import {
   Copy,
   Edit3,
   ExternalLink,
+  FileArchive,
+  FileSpreadsheet,
   List,
   MapPin,
   Plus,
@@ -24,11 +26,19 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Spinner } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
 import { MedcallHeroBanner } from '@/components/visual/MedcallVisuals';
+import { fetchAllBookings } from '@/features/bookings/bookingsService';
+import {
+  generateBulkWordZipPackage,
+  generateBulkZipPackage,
+  triggerBlobDownload,
+} from '@/features/documents/documentsService';
+import { generateDailyBookingsWorkbook } from '@/features/reports/excelReportService';
 import { useI18n } from '@/i18n/I18nContext';
 import { formatTimeDisplay, getFutureBookingPath } from '@/lib/cairoDateTime';
 import { mapSupabaseError } from '@/lib/errors';
 import type {
   AppointmentSlot,
+  BookingWithDetails,
   CampaignDetails,
   CampaignWithStats,
   SessionStatus,
@@ -88,12 +98,22 @@ export function CampaignDetailsPage({
   const [confirmState, setConfirmState] = useState<ConfirmActionState>(null);
   const [actionLoading, setActionLoading] = useState(false);
 
+  const [campaignBookings, setCampaignBookings] = useState<BookingWithDetails[]>([]);
+  const [exportDay, setExportDay] = useState<string>('ALL');
+  const [exportingExcel, setExportingExcel] = useState(false);
+  const [exportingPdfZip, setExportingPdfZip] = useState(false);
+  const [exportingWordZip, setExportingWordZip] = useState(false);
+
   const loadDetails = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchCampaignDetails(campaignId);
+      const [data, allBookings] = await Promise.all([
+        fetchCampaignDetails(campaignId),
+        fetchAllBookings().catch(() => [] as BookingWithDetails[]),
+      ]);
       setDetails(data);
+      setCampaignBookings(allBookings.filter((b) => b.campaign_id === campaignId));
       const [y, m] = data.start_date.split('-').map(Number);
       if (y && m) {
         setCalYear((prev) => (calSelectedDate ? prev : y));
@@ -273,6 +293,93 @@ export function CampaignDetailsPage({
   })();
 
   const dayCalendarSessions = details.sessions.filter((s) => s.session_date === calSelectedDate);
+
+  const availableCampaignDates = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of details.sessions) set.add(s.session_date);
+    for (const b of campaignBookings) {
+      if (b.session?.session_date) set.add(b.session.session_date);
+    }
+    return Array.from(set).sort();
+  }, [details.sessions, campaignBookings]);
+
+  const confirmedForExport = useMemo(
+    () =>
+      campaignBookings.filter(
+        (b) =>
+          b.status === 'CONFIRMED' &&
+          (exportDay === 'ALL' || b.session.session_date === exportDay),
+      ),
+    [campaignBookings, exportDay],
+  );
+
+  const handleExportCampaignExcel = async () => {
+    setExportingExcel(true);
+    try {
+      const daySlotsCount = details.sessions
+        .filter((s) => exportDay === 'ALL' || s.session_date === exportDay)
+        .reduce((sum, s) => sum + s.slotsCount, 0);
+      const res = await generateDailyBookingsWorkbook({
+        clubId: details.club_id,
+        clubName: details.club.club_name,
+        campaignId: details.id,
+        campaignName: details.campaign_name,
+        sessionDate: exportDay === 'ALL' ? 'ALL' : exportDay,
+        bookings: campaignBookings,
+        slotsCount: daySlotsCount,
+        download: true,
+      });
+      showToast(
+        'success',
+        lang === 'ar'
+          ? `تم تصدير شيت Excel (${res.confirmedCount} لاعب)`
+          : `Exported Excel sheet (${res.confirmedCount} players)`,
+      );
+    } catch (err) {
+      showToast('error', mapSupabaseError(err, lang));
+    } finally {
+      setExportingExcel(false);
+    }
+  };
+
+  const handleExportCampaignPdfZip = async () => {
+    if (confirmedForExport.length === 0) return;
+    setExportingPdfZip(true);
+    try {
+      const label = `${details.club.club_name}_${exportDay === 'ALL' ? details.campaign_code : exportDay}_PDF`;
+      const res = await generateBulkZipPackage(confirmedForExport, label);
+      triggerBlobDownload(res.zipBlob, res.zipFileName);
+      showToast(
+        'success',
+        t.forms.zipReadyMessage
+          .replace('{fileName}', res.zipFileName)
+          .replace('{count}', String(res.pdfEntriesCount)),
+      );
+    } catch (err) {
+      showToast('error', mapSupabaseError(err, lang));
+    } finally {
+      setExportingPdfZip(false);
+    }
+  };
+
+  const handleExportCampaignWordZip = async () => {
+    if (confirmedForExport.length === 0) return;
+    setExportingWordZip(true);
+    try {
+      const label = `${details.club.club_name}_${exportDay === 'ALL' ? details.campaign_code : exportDay}_Word`;
+      const res = await generateBulkWordZipPackage(confirmedForExport, label);
+      showToast(
+        'success',
+        t.forms.zipReadyMessage
+          .replace('{fileName}', res.zipFileName)
+          .replace('{count}', String(res.entriesCount)),
+      );
+    } catch (err) {
+      showToast('error', mapSupabaseError(err, lang));
+    } finally {
+      setExportingWordZip(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -600,6 +707,82 @@ export function CampaignDetailsPage({
               </div>
             );
           })()}
+
+          {/* Direct Daily / Campaign Excel & Forms ZIP Export Bar */}
+          <div className="rounded-xl border border-[#217FB3]/20 bg-[#E8F6FC]/45 p-4">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div>
+                <h4 className="text-sm font-bold text-[#172B3A]">
+                  {lang === 'ar'
+                    ? 'تصدير شيت Excel واستمارات اللاعبين لهذه القافلة'
+                    : 'Export Campaign Excel & Player Forms'}
+                </h4>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  {lang === 'ar'
+                    ? 'اختر يوم القافلة (أو جميع الأيام) لتنزيل شيت Excel شامل الرقم القومي والاسم والهاتف والرياضة والنادي والمحافظة، أو تحميل ملفات PDF / Word لجميع الحاجزين.'
+                    : 'Choose a campaign day (or all days) to download Excel with National ID, Name, Phone, Sport, Club & Governorate, or download all players PDF / Word ZIP.'}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label={lang === 'ar' ? 'اختر اليوم' : 'Select day'}
+                  value={exportDay}
+                  onChange={(e) => setExportDay(e.target.value)}
+                  className="h-9 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800"
+                >
+                  <option value="ALL">
+                    {lang === 'ar'
+                      ? `جميع أيام القافلة (${campaignBookings.filter((b) => b.status === 'CONFIRMED').length})`
+                      : `All Campaign Days (${campaignBookings.filter((b) => b.status === 'CONFIRMED').length})`}
+                  </option>
+                  {availableCampaignDates.map((d) => {
+                    const count = campaignBookings.filter(
+                      (b) => b.status === 'CONFIRMED' && b.session.session_date === d,
+                    ).length;
+                    return (
+                      <option key={d} value={d}>
+                        {formatDateOnly(d)} ({count})
+                      </option>
+                    );
+                  })}
+                </select>
+
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={<FileSpreadsheet className="h-3.5 w-3.5" />}
+                  loading={exportingExcel}
+                  disabled={confirmedForExport.length === 0 || exportingExcel}
+                  onClick={() => void handleExportCampaignExcel()}
+                >
+                  {lang === 'ar' ? 'تصدير Excel' : 'Export Excel'}
+                </Button>
+
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={<FileArchive className="h-3.5 w-3.5" />}
+                  loading={exportingPdfZip}
+                  disabled={confirmedForExport.length === 0 || exportingPdfZip}
+                  onClick={() => void handleExportCampaignPdfZip()}
+                >
+                  {lang === 'ar' ? 'استمارات PDF (ZIP)' : 'PDF ZIP'}
+                </Button>
+
+                <Button
+                  size="sm"
+                  variant="outline"
+                  icon={<FileArchive className="h-3.5 w-3.5" />}
+                  loading={exportingWordZip}
+                  disabled={confirmedForExport.length === 0 || exportingWordZip}
+                  onClick={() => void handleExportCampaignWordZip()}
+                >
+                  {lang === 'ar' ? 'استمارات Word (ZIP)' : 'Word ZIP'}
+                </Button>
+              </div>
+            </div>
+          </div>
         </CardContent>
       </Card>
 

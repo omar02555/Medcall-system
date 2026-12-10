@@ -359,7 +359,36 @@ export function PublicBookingPage({ bookingToken }: { bookingToken: string }) {
         honeypot,
       });
 
-      setConfirmation(result);
+      // Resolve exact 1-based sequential booking number (1, 2, 3...) within this campaign
+      const preBookedTotal = (campaignData?.sessions ?? []).reduce(
+        (sum, sess) =>
+          sum + (sess.slots ?? []).reduce((sSum, sl) => sSum + (sl.booked_count ?? 0), 0),
+        0,
+      );
+      let sequentialNumber = preBookedTotal + 1;
+      try {
+        const refreshed = await fetchPublicCampaignByToken(bookingToken);
+        const postBookedTotal = (refreshed?.sessions ?? []).reduce(
+          (sum, sess) =>
+            sum + (sess.slots ?? []).reduce((sSum, sl) => sSum + (sl.booked_count ?? 0), 0),
+          0,
+        );
+        if (postBookedTotal >= 1) {
+          sequentialNumber = postBookedTotal;
+        }
+      } catch {
+        // Fallback to preBookedTotal + 1
+      }
+
+      const displayReference = /^\d+$/.test(result.booking_reference)
+        ? result.booking_reference
+        : String(sequentialNumber);
+
+      const normalizedConfirmation = {
+        ...result,
+        booking_reference: displayReference,
+      };
+      setConfirmation(normalizedConfirmation);
 
       const nowIso = new Date().toISOString();
       const campaignInfo = campaignData?.campaign;
@@ -369,7 +398,7 @@ export function PublicBookingPage({ bookingToken }: { bookingToken: string }) {
       if (campaignInfo) {
         const record: BookingWithDetails = {
           id: result.booking_reference,
-          booking_reference: result.booking_reference,
+          booking_reference: displayReference,
           campaign_id: campaignInfo.id ?? '',
           club_id: '',
           sport_id: selectedSportId,

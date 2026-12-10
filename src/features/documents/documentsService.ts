@@ -137,47 +137,47 @@ export async function generateIndividualBookingPdfDocument(
     fileName = generated.fileName;
     const pdfBlob = new Blob([new Uint8Array(generated.bytes)], { type: 'application/pdf' });
 
-    const { error: uploadErr } = await supabase.storage
-      .from(PRIVATE_DOCUMENTS_BUCKET)
-      .upload(storagePath, pdfBlob, {
-        contentType: 'application/pdf',
-        upsert: true,
-      });
-
-    if (uploadErr) {
-      throw uploadErr;
-    }
-
-    const { data: insertedDoc, error: insertErr } = await supabase
-      .from('generated_documents')
-      .insert({
-        booking_id: booking.id,
-        player_id: booking.player_id,
-        campaign_id: booking.campaign_id,
-        club_id: booking.club_id,
-        document_type: 'INDIVIDUAL_PDF',
-        template_version: MEDCALL_FORM_TEMPLATE_VERSION,
-        file_name: fileName,
-        storage_path: storagePath,
-        record_count: 1,
-        generation_status: 'GENERATED',
-      })
-      .select('id')
-      .single();
-
-    if (insertErr) {
-      throw insertErr;
-    }
-
-    const documentId = insertedDoc?.id ?? null;
-
     if (options?.triggerDownload) {
       triggerBlobDownload(pdfBlob, fileName);
-      await logPdfDownloadAudit(documentId, booking.id, fileName);
     }
 
     if (options?.printAfterGenerate) {
       openPdfPrintPreview(pdfBlob);
+    }
+
+    let documentId: string | null = null;
+    try {
+      const { error: uploadErr } = await supabase.storage
+        .from(PRIVATE_DOCUMENTS_BUCKET)
+        .upload(storagePath, pdfBlob, {
+          contentType: 'application/pdf',
+          upsert: true,
+        });
+
+      const { data: insertedDoc } = await supabase
+        .from('generated_documents')
+        .insert({
+          booking_id: booking.id,
+          player_id: booking.player_id,
+          campaign_id: booking.campaign_id,
+          club_id: booking.club_id,
+          document_type: 'INDIVIDUAL_PDF',
+          template_version: MEDCALL_FORM_TEMPLATE_VERSION,
+          file_name: fileName,
+          storage_path: uploadErr ? null : storagePath,
+          record_count: 1,
+          generation_status: 'GENERATED',
+        })
+        .select('id')
+        .single();
+
+      documentId = insertedDoc?.id ?? null;
+
+      if (options?.triggerDownload && documentId) {
+        await logPdfDownloadAudit(documentId, booking.id, fileName);
+      }
+    } catch {
+      // Storage/audit logging is best-effort and never blocks admin PDF download/print
     }
 
     return {
@@ -335,9 +335,10 @@ export async function generateBulkZipPackage(
   }
 
   if (docLogs.length > 0) {
-    const { error: batchLogErr } = await supabase.from('generated_documents').insert(docLogs);
-    if (batchLogErr) {
-      throw batchLogErr;
+    try {
+      await supabase.from('generated_documents').insert(docLogs);
+    } catch {
+      // Non-blocking audit log
     }
   }
 
@@ -353,45 +354,29 @@ export async function generateBulkZipPackage(
   const zipFileName = `${cleanZipBase || 'MEDCALL_Forms'}.zip`;
   const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
 
-  // Private temporary storage round-trip and automatic cleanup
-  const tmpStoragePath = `tmp-zips/${batchId}/forms.zip`;
-  let finalDownloadBlob = zipBlob;
-  const { error: uploadZipErr } = await supabase.storage
-    .from(PRIVATE_DOCUMENTS_BUCKET)
-    .upload(tmpStoragePath, zipBlob, {
-      contentType: 'application/zip',
-      upsert: true,
-    });
-
-  if (!uploadZipErr) {
-    const { data: downloadedZip } = await supabase.storage
-      .from(PRIVATE_DOCUMENTS_BUCKET)
-      .download(tmpStoragePath);
-    if (downloadedZip) {
-      finalDownloadBlob = downloadedZip;
-    }
-    await supabase.storage.from(PRIVATE_DOCUMENTS_BUCKET).remove([tmpStoragePath]);
-  }
-
   const firstBooking = succeededBookings[0];
-  await supabase.from('generated_documents').insert({
-    batch_id: batchId,
-    booking_id: null,
-    player_id: null,
-    campaign_id: firstBooking.campaign_id,
-    club_id: firstBooking.club_id,
-    document_type: 'BULK_ZIP',
-    template_version: MEDCALL_FORM_TEMPLATE_VERSION,
-    file_name: zipFileName,
-    storage_path: null,
-    record_count: succeededBookings.length,
-    generation_status: 'GENERATED',
-  });
+  try {
+    await supabase.from('generated_documents').insert({
+      batch_id: batchId,
+      booking_id: null,
+      player_id: null,
+      campaign_id: firstBooking.campaign_id,
+      club_id: firstBooking.club_id,
+      document_type: 'BULK_ZIP',
+      template_version: MEDCALL_FORM_TEMPLATE_VERSION,
+      file_name: zipFileName,
+      storage_path: null,
+      record_count: succeededBookings.length,
+      generation_status: 'GENERATED',
+    });
+  } catch {
+    // Non-blocking
+  }
 
   return {
     batchId,
     zipFileName,
-    zipBlob: finalDownloadBlob,
+    zipBlob,
     pdfEntriesCount: succeededBookings.length,
     succeededBookings,
     failedItems,
@@ -461,4 +446,45 @@ export async function generateAndDownloadBookingWordDoc(
   }
 
   return { fileName, bytes };
+}
+
+export async function generateBulkWordZipPackage(
+  bookings: BookingWithDetails[],
+  zipBaseLabel: string,
+): Promise<{ zipFileName: string; zipBlob: Blob; entriesCount: number }> {
+  if (bookings.length === 0) {
+    throw new Error('No bookings selected.');
+  }
+
+  const zip = new JSZip();
+  const usedNames = new Set<string>();
+
+  for (const booking of bookings) {
+    const { bytes, fileName } = await generateSingleBookingWordDoc(booking);
+    let uniqueName = fileName;
+    if (usedNames.has(uniqueName)) {
+      const stem = uniqueName.replace(/\.docx$/i, '');
+      let n = 2;
+      while (usedNames.has(`${stem}_${n}.docx`)) n += 1;
+      uniqueName = `${stem}_${n}.docx`;
+    }
+    usedNames.add(uniqueName);
+    zip.file(uniqueName, bytes);
+    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+  }
+
+  const cleanZipBase = zipBaseLabel
+    .trim()
+    .replace(/[<>:"/\\|?*\u0000-\u001F]/g, '')
+    .replace(/\s+/g, '_')
+    .slice(0, 60);
+  const zipFileName = `${cleanZipBase || 'MEDCALL_Word_Forms'}.zip`;
+  const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+  triggerBlobDownload(zipBlob, zipFileName);
+
+  return {
+    zipFileName,
+    zipBlob,
+    entriesCount: usedNames.size,
+  };
 }

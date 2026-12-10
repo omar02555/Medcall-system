@@ -70,6 +70,24 @@ export function MedicalQuestionnaireSummary({
   const { medical_history, cardiovascular, respiratory, musculoskeletal, nervous, lifestyle } =
     answers;
 
+  const nutritionLabel =
+    lifestyle.nutrition_quality === 'YES'
+      ? q.yes
+      : lifestyle.nutrition_quality === 'NO'
+        ? q.no
+        : lifestyle.nutrition_quality === 'SOMETIMES'
+          ? q.sometimes
+          : q.unspecified;
+
+  const nutritionVariant =
+    lifestyle.nutrition_quality === 'YES'
+      ? 'success'
+      : lifestyle.nutrition_quality === 'NO'
+        ? 'danger'
+        : lifestyle.nutrition_quality === 'SOMETIMES'
+          ? 'upcoming'
+          : 'neutral';
+
   return (
     <div className="space-y-4">
       <div
@@ -101,7 +119,7 @@ export function MedicalQuestionnaireSummary({
         )}
       </div>
 
-      {/* 1. Medical History */}
+      {/* Section 2: Medical History */}
       <div className="rounded-xl border border-slate-200 bg-white p-4">
         <h4 className="mb-3 text-xs font-bold uppercase tracking-wide text-medical-700">
           {q.sections.medicalHistory.title}
@@ -124,14 +142,6 @@ export function MedicalQuestionnaireSummary({
             unspecifiedLabel={q.unspecified}
           />
           <AnswerRow
-            label={q.sections.medicalHistory.regularMedications}
-            value={medical_history.regular_medications}
-            details={medical_history.regular_medications_details}
-            yesLabel={q.yes}
-            noLabel={q.no}
-            unspecifiedLabel={q.unspecified}
-          />
-          <AnswerRow
             label={q.sections.medicalHistory.allergies}
             value={medical_history.allergies}
             details={medical_history.allergies_details}
@@ -139,10 +149,18 @@ export function MedicalQuestionnaireSummary({
             noLabel={q.no}
             unspecifiedLabel={q.unspecified}
           />
+          <AnswerRow
+            label={q.sections.medicalHistory.regularMedications}
+            value={medical_history.regular_medications}
+            details={medical_history.regular_medications_details}
+            yesLabel={q.yes}
+            noLabel={q.no}
+            unspecifiedLabel={q.unspecified}
+          />
         </div>
       </div>
 
-      {/* 2. Cardiovascular & 3. Respiratory */}
+      {/* Section 3: Cardiovascular & Section 4: Respiratory + Section 6: Nervous */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <h4 className="mb-3 text-xs font-bold uppercase tracking-wide text-medical-700">
@@ -152,6 +170,13 @@ export function MedicalQuestionnaireSummary({
             <AnswerRow
               label={q.sections.cardiovascular.chestPain}
               value={cardiovascular.chest_pain}
+              yesLabel={q.yes}
+              noLabel={q.no}
+              unspecifiedLabel={q.unspecified}
+            />
+            <AnswerRow
+              label={q.sections.cardiovascular.exertionalDyspnea}
+              value={cardiovascular.exertional_dyspnea}
               yesLabel={q.yes}
               noLabel={q.no}
               unspecifiedLabel={q.unspecified}
@@ -171,9 +196,17 @@ export function MedicalQuestionnaireSummary({
               unspecifiedLabel={q.unspecified}
             />
             <AnswerRow
+              label={q.sections.cardiovascular.heartOrBpDiagnosis}
+              value={cardiovascular.heart_or_bp_diagnosis}
+              details={cardiovascular.heart_or_bp_details}
+              yesLabel={q.yes}
+              noLabel={q.no}
+              unspecifiedLabel={q.unspecified}
+            />
+            <AnswerRow
               label={q.sections.cardiovascular.familySuddenDeath}
               value={cardiovascular.family_sudden_death}
-              details={cardiovascular.details}
+              details={cardiovascular.family_sudden_death_details}
               yesLabel={q.yes}
               noLabel={q.no}
               unspecifiedLabel={q.unspecified}
@@ -187,16 +220,22 @@ export function MedicalQuestionnaireSummary({
           </h4>
           <div className="space-y-2">
             <AnswerRow
-              label={q.sections.respiratory.shortnessOfBreath}
-              value={respiratory.shortness_of_breath}
+              label={q.sections.respiratory.asthmaOrChestAllergy}
+              value={respiratory.asthma_or_chest_allergy}
               yesLabel={q.yes}
               noLabel={q.no}
               unspecifiedLabel={q.unspecified}
             />
             <AnswerRow
-              label={q.sections.respiratory.asthmaOrInhaler}
-              value={respiratory.asthma_or_inhaler}
-              details={respiratory.details}
+              label={q.sections.respiratory.wheezingOrCough}
+              value={respiratory.wheezing_or_cough}
+              yesLabel={q.yes}
+              noLabel={q.no}
+              unspecifiedLabel={q.unspecified}
+            />
+            <AnswerRow
+              label={q.sections.respiratory.respiratoryInhalers}
+              value={respiratory.respiratory_inhalers}
               yesLabel={q.yes}
               noLabel={q.no}
               unspecifiedLabel={q.unspecified}
@@ -215,16 +254,8 @@ export function MedicalQuestionnaireSummary({
               unspecifiedLabel={q.unspecified}
             />
             <AnswerRow
-              label={q.sections.nervous.seizuresOrNumbness}
-              value={nervous.seizures_or_numbness}
-              yesLabel={q.yes}
-              noLabel={q.no}
-              unspecifiedLabel={q.unspecified}
-            />
-            <AnswerRow
-              label={q.sections.nervous.severeMigraines}
-              value={nervous.severe_migraines}
-              details={nervous.details}
+              label={q.sections.nervous.seizuresOrLossOfConsciousness}
+              value={nervous.seizures_or_loss_of_consciousness}
               yesLabel={q.yes}
               noLabel={q.no}
               unspecifiedLabel={q.unspecified}
@@ -233,13 +264,34 @@ export function MedicalQuestionnaireSummary({
         </div>
       </div>
 
-      {/* 4. Musculoskeletal & 6. Lifestyle */}
+      {/* Section 5: Musculoskeletal & Section 7: Lifestyle */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <h4 className="mb-3 text-xs font-bold uppercase tracking-wide text-medical-700">
             {q.sections.musculoskeletal.title}
           </h4>
           <div className="space-y-2">
+            <AnswerRow
+              label={q.sections.musculoskeletal.fractures}
+              value={musculoskeletal.fractures}
+              yesLabel={q.yes}
+              noLabel={q.no}
+              unspecifiedLabel={q.unspecified}
+            />
+            <AnswerRow
+              label={q.sections.musculoskeletal.sprains}
+              value={musculoskeletal.sprains}
+              yesLabel={q.yes}
+              noLabel={q.no}
+              unspecifiedLabel={q.unspecified}
+            />
+            <AnswerRow
+              label={q.sections.musculoskeletal.muscleInjuries}
+              value={musculoskeletal.muscle_injuries}
+              yesLabel={q.yes}
+              noLabel={q.no}
+              unspecifiedLabel={q.unspecified}
+            />
             <div className="rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2">
               <p className="text-xs font-medium text-slate-700">
                 {q.sections.musculoskeletal.painLocationsQuestion}
@@ -260,17 +312,8 @@ export function MedicalQuestionnaireSummary({
               </div>
             </div>
             <AnswerRow
-              label={q.sections.musculoskeletal.previousFractureOrTear}
-              value={musculoskeletal.previous_fracture_or_tear}
-              details={musculoskeletal.previous_fracture_or_tear_details}
-              yesLabel={q.yes}
-              noLabel={q.no}
-              unspecifiedLabel={q.unspecified}
-            />
-            <AnswerRow
-              label={q.sections.musculoskeletal.restrictedMovement}
-              value={musculoskeletal.restricted_movement}
-              details={musculoskeletal.details}
+              label={q.sections.musculoskeletal.previousPlayRestriction}
+              value={musculoskeletal.previous_play_restriction}
               yesLabel={q.yes}
               noLabel={q.no}
               unspecifiedLabel={q.unspecified}
@@ -283,6 +326,13 @@ export function MedicalQuestionnaireSummary({
             {q.sections.lifestyle.title}
           </h4>
           <div className="space-y-2">
+            <AnswerRow
+              label={q.sections.lifestyle.fatigueOrWeightLoss}
+              value={lifestyle.fatigue_or_weight_loss}
+              yesLabel={q.yes}
+              noLabel={q.no}
+              unspecifiedLabel={q.unspecified}
+            />
             <div className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2 text-xs">
               <span className="font-medium text-slate-700">
                 {q.sections.lifestyle.sleepHoursLabel}
@@ -293,28 +343,12 @@ export function MedicalQuestionnaireSummary({
                   : q.unspecified}
               </Badge>
             </div>
-            <AnswerRow
-              label={q.sections.lifestyle.balancedNutrition}
-              value={lifestyle.balanced_nutrition}
-              yesLabel={q.yes}
-              noLabel={q.no}
-              unspecifiedLabel={q.unspecified}
-            />
-            <AnswerRow
-              label={q.sections.lifestyle.supplementsUsed}
-              value={lifestyle.supplements_used}
-              details={lifestyle.supplements_details}
-              yesLabel={q.yes}
-              noLabel={q.no}
-              unspecifiedLabel={q.unspecified}
-            />
-            <AnswerRow
-              label={q.sections.lifestyle.smoking}
-              value={lifestyle.smoking}
-              yesLabel={q.yes}
-              noLabel={q.no}
-              unspecifiedLabel={q.unspecified}
-            />
+            <div className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2 text-xs">
+              <span className="font-medium text-slate-700">
+                {q.sections.lifestyle.nutritionQuality}
+              </span>
+              <Badge variant={nutritionVariant}>{nutritionLabel}</Badge>
+            </div>
           </div>
         </div>
       </div>
@@ -328,17 +362,20 @@ export function MedicalQuestionnaireSummary({
           <div className="flex flex-wrap gap-2">
             {accuracyDeclaration !== undefined && (
               <Badge variant={accuracyDeclaration ? 'success' : 'danger'}>
-                {accuracyDeclaration ? q.yes : q.no} — {q.sections.consents.accuracyDeclaration.slice(0, 48)}...
+                {accuracyDeclaration ? q.yes : q.no} —{' '}
+                {q.sections.consents.accuracyDeclaration.slice(0, 48)}
               </Badge>
             )}
             {medicalDataConsent !== undefined && (
               <Badge variant={medicalDataConsent ? 'success' : 'danger'}>
-                {medicalDataConsent ? q.yes : q.no} — {q.sections.consents.medicalDataConsent.slice(0, 48)}...
+                {medicalDataConsent ? q.yes : q.no} —{' '}
+                {q.sections.consents.medicalDataConsent.slice(0, 48)}...
               </Badge>
             )}
             {(isUnder18 || guardianConsent) && guardianConsent !== undefined && (
               <Badge variant={guardianConsent ? 'success' : 'danger'}>
-                {guardianConsent ? q.yes : q.no} — {q.sections.consents.guardianConsent.slice(0, 48)}...
+                {guardianConsent ? q.yes : q.no} —{' '}
+                {q.sections.consents.guardianConsent.slice(0, 48)}...
               </Badge>
             )}
           </div>

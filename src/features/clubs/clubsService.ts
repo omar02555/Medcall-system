@@ -1,3 +1,8 @@
+import {
+  cleanClubDescription,
+  encodeClubDescriptionWithGovernorate,
+  extractClubGovernorate,
+} from '@/lib/campaignMetadata';
 import { supabase } from '@/lib/supabase';
 import type { Club, ClubContact, ClubWithSports, EntityStatus, Sport } from '@/types/domain';
 
@@ -11,6 +16,7 @@ export interface ClubContactInput {
 export interface ClubPayload {
   club_name: string;
   club_code: string;
+  governorate?: string | null;
   logo_url?: string | null;
   address?: string | null;
   contact_person?: string | null;
@@ -105,9 +111,10 @@ export async function fetchClubsWithSports(): Promise<ClubWithSports[]> {
       club_code: row.club_code,
       logo_url: row.logo_url,
       address: row.address,
+      governorate: extractClubGovernorate(row),
       contact_person: row.contact_person,
       contact_phone: row.contact_phone,
-      description: row.description,
+      description: cleanClubDescription(row.description),
       status: row.status,
       created_at: row.created_at,
       updated_at: row.updated_at,
@@ -167,7 +174,7 @@ export async function createClub(payload: ClubPayload): Promise<Club> {
       address: payload.address?.trim() || null,
       contact_person: primary?.contact_name.trim() || payload.contact_person?.trim() || null,
       contact_phone: primary?.contact_phone.trim() || payload.contact_phone?.trim() || null,
-      description: payload.description?.trim() || null,
+      description: encodeClubDescriptionWithGovernorate(payload.description, payload.governorate),
       status: payload.status,
     })
     .select('*')
@@ -194,7 +201,7 @@ export async function updateClub(id: string, payload: ClubPayload): Promise<Club
       address: payload.address?.trim() || null,
       contact_person: primary?.contact_name.trim() || payload.contact_person?.trim() || null,
       contact_phone: primary?.contact_phone.trim() || payload.contact_phone?.trim() || null,
-      description: payload.description?.trim() || null,
+      description: encodeClubDescriptionWithGovernorate(payload.description, payload.governorate),
       status: payload.status,
     })
     .eq('id', id)

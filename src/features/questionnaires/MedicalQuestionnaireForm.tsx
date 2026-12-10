@@ -2,7 +2,7 @@ import { Activity, Bone, Brain, HeartPulse, ShieldCheck, Stethoscope, Wind } fro
 import { InputField, TextareaField } from '@/components/ui/Input';
 import { PAIN_LOCATION_CODES } from '@/features/questionnaires/questionnaireSchema';
 import { useI18n } from '@/i18n/I18nContext';
-import type { PainLocationCode, QuestionnaireAnswersV1 } from '@/types/domain';
+import type { NutritionQuality, PainLocationCode, QuestionnaireAnswersV1 } from '@/types/domain';
 
 interface MedicalQuestionnaireFormProps {
   answers: QuestionnaireAnswersV1;
@@ -39,24 +39,10 @@ function YesNoQuestionRow({
 }: YesNoRowProps) {
   return (
     <div className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 sm:flex-row sm:items-center">
-      <label htmlFor={`${id}-yes`} className="text-sm font-medium leading-relaxed text-slate-800">
+      <label htmlFor={`${id}-no`} className="text-sm font-medium leading-relaxed text-slate-800">
         {label}
       </label>
       <div className="flex shrink-0 items-center gap-2" role="group" aria-label={label}>
-        <button
-          id={`${id}-yes`}
-          type="button"
-          disabled={disabled}
-          aria-pressed={value === true}
-          onClick={() => onSelect(true)}
-          className={`min-w-[68px] rounded-lg border px-3.5 py-1.5 text-xs font-bold transition-colors ${
-            value === true
-              ? 'border-amber-500 bg-amber-50 text-amber-800 ring-1 ring-amber-400'
-              : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
-          } disabled:cursor-not-allowed disabled:opacity-60`}
-        >
-          {yesLabel}
-        </button>
         <button
           id={`${id}-no`}
           type="button"
@@ -70,6 +56,20 @@ function YesNoQuestionRow({
           } disabled:cursor-not-allowed disabled:opacity-60`}
         >
           {noLabel}
+        </button>
+        <button
+          id={`${id}-yes`}
+          type="button"
+          disabled={disabled}
+          aria-pressed={value === true}
+          onClick={() => onSelect(true)}
+          className={`min-w-[68px] rounded-lg border px-3.5 py-1.5 text-xs font-bold transition-colors ${
+            value === true
+              ? 'border-amber-500 bg-amber-50 text-amber-800 ring-1 ring-amber-400'
+              : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
+          } disabled:cursor-not-allowed disabled:opacity-60`}
+        >
+          {yesLabel}
         </button>
       </div>
     </div>
@@ -95,20 +95,6 @@ export function MedicalQuestionnaireForm({
   const { medical_history, cardiovascular, respiratory, musculoskeletal, nervous, lifestyle } =
     answers;
 
-  const anyCardioYes =
-    Boolean(cardiovascular.chest_pain) ||
-    Boolean(cardiovascular.fainting_dizziness) ||
-    Boolean(cardiovascular.palpitations) ||
-    Boolean(cardiovascular.family_sudden_death);
-
-  const anyRespYes =
-    Boolean(respiratory.shortness_of_breath) || Boolean(respiratory.asthma_or_inhaler);
-
-  const anyNervousYes =
-    Boolean(nervous.concussion_or_head_injury) ||
-    Boolean(nervous.seizures_or_numbness) ||
-    Boolean(nervous.severe_migraines);
-
   const togglePainLocation = (loc: PainLocationCode) => {
     const exists = musculoskeletal.pain_locations.includes(loc);
     const nextLocations = exists
@@ -126,9 +112,27 @@ export function MedicalQuestionnaireForm({
     });
   };
 
+  const nutritionOptions: Array<{ code: NutritionQuality; label: string; activeCls: string }> = [
+    {
+      code: 'YES',
+      label: q.yes,
+      activeCls: 'border-emerald-500 bg-emerald-50 text-emerald-800 ring-1 ring-emerald-400',
+    },
+    {
+      code: 'NO',
+      label: q.no,
+      activeCls: 'border-red-500 bg-red-50 text-red-800 ring-1 ring-red-400',
+    },
+    {
+      code: 'SOMETIMES',
+      label: q.sometimes,
+      activeCls: 'border-amber-500 bg-amber-50 text-amber-800 ring-1 ring-amber-400',
+    },
+  ];
+
   return (
     <div className="space-y-5">
-      {/* Section 1: Medical History */}
+      {/* Section 2: Medical History */}
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="flex items-center gap-3 border-b border-medical-100 bg-medical-50/60 px-4 py-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-medical-600 text-white">
@@ -219,6 +223,45 @@ export function MedicalQuestionnaireForm({
           )}
 
           <YesNoQuestionRow
+            id="mh-allergies"
+            label={q.sections.medicalHistory.allergies}
+            value={medical_history.allergies}
+            yesLabel={q.yes}
+            noLabel={q.no}
+            disabled={disabled}
+            onSelect={(val) =>
+              onChange({
+                ...answers,
+                medical_history: {
+                  ...medical_history,
+                  allergies: val,
+                  allergies_details: val ? medical_history.allergies_details : '',
+                },
+              })
+            }
+          />
+          {medical_history.allergies === true && (
+            <TextareaField
+              id="mh-allergies-details"
+              label={q.detailsLabel}
+              requiredLabel={t.common.requiredField}
+              placeholder={q.detailsPlaceholder}
+              rows={2}
+              disabled={disabled}
+              value={medical_history.allergies_details}
+              onChange={(e) =>
+                onChange({
+                  ...answers,
+                  medical_history: {
+                    ...medical_history,
+                    allergies_details: e.target.value,
+                  },
+                })
+              }
+            />
+          )}
+
+          <YesNoQuestionRow
             id="mh-meds"
             label={q.sections.medicalHistory.regularMedications}
             value={medical_history.regular_medications}
@@ -258,49 +301,10 @@ export function MedicalQuestionnaireForm({
               }
             />
           )}
-
-          <YesNoQuestionRow
-            id="mh-allergies"
-            label={q.sections.medicalHistory.allergies}
-            value={medical_history.allergies}
-            yesLabel={q.yes}
-            noLabel={q.no}
-            disabled={disabled}
-            onSelect={(val) =>
-              onChange({
-                ...answers,
-                medical_history: {
-                  ...medical_history,
-                  allergies: val,
-                  allergies_details: val ? medical_history.allergies_details : '',
-                },
-              })
-            }
-          />
-          {medical_history.allergies === true && (
-            <TextareaField
-              id="mh-allergies-details"
-              label={q.detailsLabel}
-              requiredLabel={t.common.requiredField}
-              placeholder={q.detailsPlaceholder}
-              rows={2}
-              disabled={disabled}
-              value={medical_history.allergies_details}
-              onChange={(e) =>
-                onChange({
-                  ...answers,
-                  medical_history: {
-                    ...medical_history,
-                    allergies_details: e.target.value,
-                  },
-                })
-              }
-            />
-          )}
         </div>
       </section>
 
-      {/* Section 2: Cardiovascular */}
+      {/* Section 3: Cardiovascular */}
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="flex items-center gap-3 border-b border-medical-100 bg-medical-50/60 px-4 py-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-medical-600 text-white">
@@ -323,6 +327,20 @@ export function MedicalQuestionnaireForm({
               onChange({
                 ...answers,
                 cardiovascular: { ...cardiovascular, chest_pain: val },
+              })
+            }
+          />
+          <YesNoQuestionRow
+            id="cv-dyspnea"
+            label={q.sections.cardiovascular.exertionalDyspnea}
+            value={cardiovascular.exertional_dyspnea}
+            yesLabel={q.yes}
+            noLabel={q.no}
+            disabled={disabled}
+            onSelect={(val) =>
+              onChange({
+                ...answers,
+                cardiovascular: { ...cardiovascular, exertional_dyspnea: val },
               })
             }
           />
@@ -355,6 +373,41 @@ export function MedicalQuestionnaireForm({
             }
           />
           <YesNoQuestionRow
+            id="cv-diagnosis"
+            label={q.sections.cardiovascular.heartOrBpDiagnosis}
+            value={cardiovascular.heart_or_bp_diagnosis}
+            yesLabel={q.yes}
+            noLabel={q.no}
+            disabled={disabled}
+            onSelect={(val) =>
+              onChange({
+                ...answers,
+                cardiovascular: {
+                  ...cardiovascular,
+                  heart_or_bp_diagnosis: val,
+                  heart_or_bp_details: val ? cardiovascular.heart_or_bp_details : '',
+                },
+              })
+            }
+          />
+          {cardiovascular.heart_or_bp_diagnosis === true && (
+            <InputField
+              id="cv-diagnosis-details"
+              label={q.detailsLabel}
+              requiredLabel={t.common.requiredField}
+              placeholder={q.detailsPlaceholder}
+              disabled={disabled}
+              value={cardiovascular.heart_or_bp_details}
+              onChange={(e) =>
+                onChange({
+                  ...answers,
+                  cardiovascular: { ...cardiovascular, heart_or_bp_details: e.target.value },
+                })
+              }
+            />
+          )}
+
+          <YesNoQuestionRow
             id="cv-family"
             label={q.sections.cardiovascular.familySuddenDeath}
             value={cardiovascular.family_sudden_death}
@@ -364,23 +417,31 @@ export function MedicalQuestionnaireForm({
             onSelect={(val) =>
               onChange({
                 ...answers,
-                cardiovascular: { ...cardiovascular, family_sudden_death: val },
+                cardiovascular: {
+                  ...cardiovascular,
+                  family_sudden_death: val,
+                  family_sudden_death_details: val
+                    ? cardiovascular.family_sudden_death_details
+                    : '',
+                },
               })
             }
           />
-          {anyCardioYes && (
-            <TextareaField
-              id="cv-details"
-              label={q.sections.cardiovascular.additionalDetails}
+          {cardiovascular.family_sudden_death === true && (
+            <InputField
+              id="cv-family-details"
+              label={q.detailsLabel}
               requiredLabel={t.common.requiredField}
               placeholder={q.detailsPlaceholder}
-              rows={2}
               disabled={disabled}
-              value={cardiovascular.details}
+              value={cardiovascular.family_sudden_death_details}
               onChange={(e) =>
                 onChange({
                   ...answers,
-                  cardiovascular: { ...cardiovascular, details: e.target.value },
+                  cardiovascular: {
+                    ...cardiovascular,
+                    family_sudden_death_details: e.target.value,
+                  },
                 })
               }
             />
@@ -388,7 +449,7 @@ export function MedicalQuestionnaireForm({
         </div>
       </section>
 
-      {/* Section 3: Respiratory */}
+      {/* Section 4: Respiratory */}
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="flex items-center gap-3 border-b border-medical-100 bg-medical-50/60 px-4 py-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-medical-600 text-white">
@@ -401,54 +462,51 @@ export function MedicalQuestionnaireForm({
         </div>
         <div className="space-y-3 p-4">
           <YesNoQuestionRow
-            id="resp-sob"
-            label={q.sections.respiratory.shortnessOfBreath}
-            value={respiratory.shortness_of_breath}
+            id="resp-asthma"
+            label={q.sections.respiratory.asthmaOrChestAllergy}
+            value={respiratory.asthma_or_chest_allergy}
             yesLabel={q.yes}
             noLabel={q.no}
             disabled={disabled}
             onSelect={(val) =>
               onChange({
                 ...answers,
-                respiratory: { ...respiratory, shortness_of_breath: val },
+                respiratory: { ...respiratory, asthma_or_chest_allergy: val },
               })
             }
           />
           <YesNoQuestionRow
-            id="resp-asthma"
-            label={q.sections.respiratory.asthmaOrInhaler}
-            value={respiratory.asthma_or_inhaler}
+            id="resp-wheezing"
+            label={q.sections.respiratory.wheezingOrCough}
+            value={respiratory.wheezing_or_cough}
             yesLabel={q.yes}
             noLabel={q.no}
             disabled={disabled}
             onSelect={(val) =>
               onChange({
                 ...answers,
-                respiratory: { ...respiratory, asthma_or_inhaler: val },
+                respiratory: { ...respiratory, wheezing_or_cough: val },
               })
             }
           />
-          {anyRespYes && (
-            <TextareaField
-              id="resp-details"
-              label={q.sections.respiratory.additionalDetails}
-              requiredLabel={t.common.requiredField}
-              placeholder={q.detailsPlaceholder}
-              rows={2}
-              disabled={disabled}
-              value={respiratory.details}
-              onChange={(e) =>
-                onChange({
-                  ...answers,
-                  respiratory: { ...respiratory, details: e.target.value },
-                })
-              }
-            />
-          )}
+          <YesNoQuestionRow
+            id="resp-inhalers"
+            label={q.sections.respiratory.respiratoryInhalers}
+            value={respiratory.respiratory_inhalers}
+            yesLabel={q.yes}
+            noLabel={q.no}
+            disabled={disabled}
+            onSelect={(val) =>
+              onChange({
+                ...answers,
+                respiratory: { ...respiratory, respiratory_inhalers: val },
+              })
+            }
+          />
         </div>
       </section>
 
-      {/* Section 4: Musculoskeletal */}
+      {/* Section 5: Musculoskeletal */}
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="flex items-center gap-3 border-b border-medical-100 bg-medical-50/60 px-4 py-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-medical-600 text-white">
@@ -460,6 +518,49 @@ export function MedicalQuestionnaireForm({
           </div>
         </div>
         <div className="space-y-3 p-4">
+          <YesNoQuestionRow
+            id="ms-fractures"
+            label={q.sections.musculoskeletal.fractures}
+            value={musculoskeletal.fractures}
+            yesLabel={q.yes}
+            noLabel={q.no}
+            disabled={disabled}
+            onSelect={(val) =>
+              onChange({
+                ...answers,
+                musculoskeletal: { ...musculoskeletal, fractures: val },
+              })
+            }
+          />
+          <YesNoQuestionRow
+            id="ms-sprains"
+            label={q.sections.musculoskeletal.sprains}
+            value={musculoskeletal.sprains}
+            yesLabel={q.yes}
+            noLabel={q.no}
+            disabled={disabled}
+            onSelect={(val) =>
+              onChange({
+                ...answers,
+                musculoskeletal: { ...musculoskeletal, sprains: val },
+              })
+            }
+          />
+          <YesNoQuestionRow
+            id="ms-muscle"
+            label={q.sections.musculoskeletal.muscleInjuries}
+            value={musculoskeletal.muscle_injuries}
+            yesLabel={q.yes}
+            noLabel={q.no}
+            disabled={disabled}
+            onSelect={(val) =>
+              onChange({
+                ...answers,
+                musculoskeletal: { ...musculoskeletal, muscle_injuries: val },
+              })
+            }
+          />
+
           <div className="rounded-xl border border-slate-200 bg-slate-50/40 p-3.5">
             <p className="mb-2.5 text-sm font-medium text-slate-800">
               {q.sections.musculoskeletal.painLocationsQuestion}
@@ -509,88 +610,23 @@ export function MedicalQuestionnaireForm({
           </div>
 
           <YesNoQuestionRow
-            id="ms-fracture"
-            label={q.sections.musculoskeletal.previousFractureOrTear}
-            value={musculoskeletal.previous_fracture_or_tear}
+            id="ms-restriction"
+            label={q.sections.musculoskeletal.previousPlayRestriction}
+            value={musculoskeletal.previous_play_restriction}
             yesLabel={q.yes}
             noLabel={q.no}
             disabled={disabled}
             onSelect={(val) =>
               onChange({
                 ...answers,
-                musculoskeletal: {
-                  ...musculoskeletal,
-                  previous_fracture_or_tear: val,
-                  previous_fracture_or_tear_details: val
-                    ? musculoskeletal.previous_fracture_or_tear_details
-                    : '',
-                },
+                musculoskeletal: { ...musculoskeletal, previous_play_restriction: val },
               })
             }
           />
-          {musculoskeletal.previous_fracture_or_tear === true && (
-            <TextareaField
-              id="ms-fracture-details"
-              label={q.detailsLabel}
-              requiredLabel={t.common.requiredField}
-              placeholder={q.detailsPlaceholder}
-              rows={2}
-              disabled={disabled}
-              value={musculoskeletal.previous_fracture_or_tear_details}
-              onChange={(e) =>
-                onChange({
-                  ...answers,
-                  musculoskeletal: {
-                    ...musculoskeletal,
-                    previous_fracture_or_tear_details: e.target.value,
-                  },
-                })
-              }
-            />
-          )}
-
-          <YesNoQuestionRow
-            id="ms-restricted"
-            label={q.sections.musculoskeletal.restrictedMovement}
-            value={musculoskeletal.restricted_movement}
-            yesLabel={q.yes}
-            noLabel={q.no}
-            disabled={disabled}
-            onSelect={(val) =>
-              onChange({
-                ...answers,
-                musculoskeletal: {
-                  ...musculoskeletal,
-                  restricted_movement: val,
-                  details: val ? musculoskeletal.details : '',
-                },
-              })
-            }
-          />
-          {musculoskeletal.restricted_movement === true && (
-            <TextareaField
-              id="ms-restricted-details"
-              label={q.sections.musculoskeletal.additionalDetails}
-              requiredLabel={t.common.requiredField}
-              placeholder={q.detailsPlaceholder}
-              rows={2}
-              disabled={disabled}
-              value={musculoskeletal.details}
-              onChange={(e) =>
-                onChange({
-                  ...answers,
-                  musculoskeletal: {
-                    ...musculoskeletal,
-                    details: e.target.value,
-                  },
-                })
-              }
-            />
-          )}
         </div>
       </section>
 
-      {/* Section 5: Nervous System */}
+      {/* Section 6: Nervous System */}
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="flex items-center gap-3 border-b border-medical-100 bg-medical-50/60 px-4 py-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-medical-600 text-white">
@@ -618,53 +654,22 @@ export function MedicalQuestionnaireForm({
           />
           <YesNoQuestionRow
             id="nv-seizures"
-            label={q.sections.nervous.seizuresOrNumbness}
-            value={nervous.seizures_or_numbness}
+            label={q.sections.nervous.seizuresOrLossOfConsciousness}
+            value={nervous.seizures_or_loss_of_consciousness}
             yesLabel={q.yes}
             noLabel={q.no}
             disabled={disabled}
             onSelect={(val) =>
               onChange({
                 ...answers,
-                nervous: { ...nervous, seizures_or_numbness: val },
+                nervous: { ...nervous, seizures_or_loss_of_consciousness: val },
               })
             }
           />
-          <YesNoQuestionRow
-            id="nv-migraines"
-            label={q.sections.nervous.severeMigraines}
-            value={nervous.severe_migraines}
-            yesLabel={q.yes}
-            noLabel={q.no}
-            disabled={disabled}
-            onSelect={(val) =>
-              onChange({
-                ...answers,
-                nervous: { ...nervous, severe_migraines: val },
-              })
-            }
-          />
-          {anyNervousYes && (
-            <TextareaField
-              id="nv-details"
-              label={q.sections.nervous.additionalDetails}
-              requiredLabel={t.common.requiredField}
-              placeholder={q.detailsPlaceholder}
-              rows={2}
-              disabled={disabled}
-              value={nervous.details}
-              onChange={(e) =>
-                onChange({
-                  ...answers,
-                  nervous: { ...nervous, details: e.target.value },
-                })
-              }
-            />
-          )}
         </div>
       </section>
 
-      {/* Section 6: Nutrition & Lifestyle */}
+      {/* Section 7: Lifestyle */}
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="flex items-center gap-3 border-b border-medical-100 bg-medical-50/60 px-4 py-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-medical-600 text-white">
@@ -676,6 +681,21 @@ export function MedicalQuestionnaireForm({
           </div>
         </div>
         <div className="space-y-3 p-4">
+          <YesNoQuestionRow
+            id="ls-fatigue"
+            label={q.sections.lifestyle.fatigueOrWeightLoss}
+            value={lifestyle.fatigue_or_weight_loss}
+            yesLabel={q.yes}
+            noLabel={q.no}
+            disabled={disabled}
+            onSelect={(val) =>
+              onChange({
+                ...answers,
+                lifestyle: { ...lifestyle, fatigue_or_weight_loss: val },
+              })
+            }
+          />
+
           <div className="max-w-xs">
             <InputField
               id="ls-sleep"
@@ -701,77 +721,45 @@ export function MedicalQuestionnaireForm({
             />
           </div>
 
-          <YesNoQuestionRow
-            id="ls-nutrition"
-            label={q.sections.lifestyle.balancedNutrition}
-            value={lifestyle.balanced_nutrition}
-            yesLabel={q.yes}
-            noLabel={q.no}
-            disabled={disabled}
-            onSelect={(val) =>
-              onChange({
-                ...answers,
-                lifestyle: { ...lifestyle, balanced_nutrition: val },
-              })
-            }
-          />
-
-          <YesNoQuestionRow
-            id="ls-supplements"
-            label={q.sections.lifestyle.supplementsUsed}
-            value={lifestyle.supplements_used}
-            yesLabel={q.yes}
-            noLabel={q.no}
-            disabled={disabled}
-            onSelect={(val) =>
-              onChange({
-                ...answers,
-                lifestyle: {
-                  ...lifestyle,
-                  supplements_used: val,
-                  supplements_details: val ? lifestyle.supplements_details : '',
-                },
-              })
-            }
-          />
-          {lifestyle.supplements_used === true && (
-            <InputField
-              id="ls-supplements-details"
-              label={q.sections.lifestyle.supplementsDetailsLabel}
-              requiredLabel={t.common.requiredField}
-              placeholder={q.detailsPlaceholder}
-              disabled={disabled}
-              value={lifestyle.supplements_details}
-              onChange={(e) =>
-                onChange({
-                  ...answers,
-                  lifestyle: {
-                    ...lifestyle,
-                    supplements_details: e.target.value,
-                  },
-                })
-              }
-            />
-          )}
-
-          <YesNoQuestionRow
-            id="ls-smoking"
-            label={q.sections.lifestyle.smoking}
-            value={lifestyle.smoking}
-            yesLabel={q.yes}
-            noLabel={q.no}
-            disabled={disabled}
-            onSelect={(val) =>
-              onChange({
-                ...answers,
-                lifestyle: { ...lifestyle, smoking: val },
-              })
-            }
-          />
+          <div className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 sm:flex-row sm:items-center">
+            <span className="text-sm font-medium leading-relaxed text-slate-800">
+              {q.sections.lifestyle.nutritionQuality}
+            </span>
+            <div
+              className="flex shrink-0 flex-wrap items-center gap-2"
+              role="group"
+              aria-label={q.sections.lifestyle.nutritionQuality}
+            >
+              {nutritionOptions.map((opt) => {
+                const selected = lifestyle.nutrition_quality === opt.code;
+                return (
+                  <button
+                    key={opt.code}
+                    type="button"
+                    disabled={disabled}
+                    aria-pressed={selected}
+                    onClick={() =>
+                      onChange({
+                        ...answers,
+                        lifestyle: { ...lifestyle, nutrition_quality: opt.code },
+                      })
+                    }
+                    className={`min-w-[68px] rounded-lg border px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                      selected
+                        ? opt.activeCls
+                        : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
+                    } disabled:cursor-not-allowed disabled:opacity-60`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* Section 7: Declarations & Consents */}
+      {/* Declarations & Consents */}
       {showConsents && (
         <section className="overflow-hidden rounded-xl border border-medical-200 bg-medical-50/40">
           <div className="flex items-center gap-3 border-b border-medical-200 bg-medical-50 px-4 py-3">

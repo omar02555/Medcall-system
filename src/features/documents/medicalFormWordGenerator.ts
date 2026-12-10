@@ -331,7 +331,7 @@ function populateQuestionnaireXml(docXml: string, booking: BookingWithDetails): 
     (pXml) =>
       replaceCheckboxesInParagraph(pXml, [
         ...yesNoCheckboxIndex(a.cardiovascular.chest_pain, 0, 1),
-        ...yesNoCheckboxIndex(a.respiratory.shortness_of_breath, 2, 3),
+        ...yesNoCheckboxIndex(a.cardiovascular.exertional_dyspnea, 2, 3),
         ...yesNoCheckboxIndex(a.cardiovascular.fainting_dizziness, 4, 5),
         ...yesNoCheckboxIndex(a.cardiovascular.palpitations, 6, 7),
       ]),
@@ -340,17 +340,31 @@ function populateQuestionnaireXml(docXml: string, booking: BookingWithDetails): 
   out = transformParagraphByMatch(
     out,
     (txt) => txt.includes('تشخيص') && txt.includes('قلب'),
-    (pXml) => replaceCheckboxesInParagraph(pXml, [0]),
+    (pXml) => {
+      let next = replaceCheckboxesInParagraph(
+        pXml,
+        yesNoCheckboxIndex(a.cardiovascular.heart_or_bp_diagnosis, 0, 1),
+      );
+      if (a.cardiovascular.heart_or_bp_diagnosis && a.cardiovascular.heart_or_bp_details) {
+        next = appendTextRunToParagraph(next, ` (${a.cardiovascular.heart_or_bp_details})`);
+      }
+      return next;
+    },
   );
 
   out = transformParagraphByMatch(
     out,
     (txt) => txt.includes('تاريخ') && txt.includes('عائلي'),
-    (pXml) =>
-      replaceCheckboxesInParagraph(
+    (pXml) => {
+      let next = replaceCheckboxesInParagraph(
         pXml,
         yesNoCheckboxIndex(a.cardiovascular.family_sudden_death, 0, 1),
-      ),
+      );
+      if (a.cardiovascular.family_sudden_death && a.cardiovascular.family_sudden_death_details) {
+        next = appendTextRunToParagraph(next, ` (${a.cardiovascular.family_sudden_death_details})`);
+      }
+      return next;
+    },
   );
 
   // Section 4: Respiratory
@@ -359,8 +373,8 @@ function populateQuestionnaireXml(docXml: string, booking: BookingWithDetails): 
     (txt) => txt.includes('ربو') && txt.includes('حساسية'),
     (pXml) =>
       replaceCheckboxesInParagraph(pXml, [
-        ...yesNoCheckboxIndex(a.respiratory.asthma_or_inhaler, 0, 1),
-        ...yesNoCheckboxIndex(a.respiratory.shortness_of_breath, 2, 3),
+        ...yesNoCheckboxIndex(a.respiratory.asthma_or_chest_allergy, 0, 1),
+        ...yesNoCheckboxIndex(a.respiratory.wheezing_or_cough, 2, 3),
       ]),
   );
 
@@ -370,7 +384,7 @@ function populateQuestionnaireXml(docXml: string, booking: BookingWithDetails): 
     (pXml) =>
       replaceCheckboxesInParagraph(
         pXml,
-        yesNoCheckboxIndex(a.respiratory.asthma_or_inhaler, 0, 1),
+        yesNoCheckboxIndex(a.respiratory.respiratory_inhalers, 0, 1),
       ),
   );
 
@@ -380,9 +394,9 @@ function populateQuestionnaireXml(docXml: string, booking: BookingWithDetails): 
     (txt) => txt.includes('كسور') && txt.includes('التواءات'),
     (pXml) =>
       replaceCheckboxesInParagraph(pXml, [
-        ...yesNoCheckboxIndex(a.musculoskeletal.previous_fracture_or_tear, 0, 1),
-        ...yesNoCheckboxIndex(a.musculoskeletal.previous_fracture_or_tear, 2, 3),
-        ...yesNoCheckboxIndex(a.musculoskeletal.restricted_movement, 4, 5),
+        ...yesNoCheckboxIndex(a.musculoskeletal.fractures, 0, 1),
+        ...yesNoCheckboxIndex(a.musculoskeletal.sprains, 2, 3),
+        ...yesNoCheckboxIndex(a.musculoskeletal.muscle_injuries, 4, 5),
       ]),
   );
 
@@ -411,7 +425,7 @@ function populateQuestionnaireXml(docXml: string, booking: BookingWithDetails): 
     (pXml) =>
       replaceCheckboxesInParagraph(
         pXml,
-        yesNoCheckboxIndex(a.musculoskeletal.restricted_movement, 0, 1),
+        yesNoCheckboxIndex(a.musculoskeletal.previous_play_restriction, 0, 1),
       ),
   );
 
@@ -422,7 +436,7 @@ function populateQuestionnaireXml(docXml: string, booking: BookingWithDetails): 
     (pXml) =>
       replaceCheckboxesInParagraph(pXml, [
         ...yesNoCheckboxIndex(a.nervous.concussion_or_head_injury, 0, 1),
-        ...yesNoCheckboxIndex(a.nervous.seizures_or_numbness, 2, 3),
+        ...yesNoCheckboxIndex(a.nervous.seizures_or_loss_of_consciousness, 2, 3),
       ]),
   );
 
@@ -443,7 +457,7 @@ function populateQuestionnaireXml(docXml: string, booking: BookingWithDetails): 
     (pXml) =>
       replaceCheckboxesInParagraph(
         pXml,
-        yesNoCheckboxIndex(a.nervous.severe_migraines, 0, 1),
+        yesNoCheckboxIndex(a.lifestyle.fatigue_or_weight_loss, 0, 1),
       ),
   );
 
@@ -452,11 +466,13 @@ function populateQuestionnaireXml(docXml: string, booking: BookingWithDetails): 
     (txt) => txt.includes('تغذية') && txt.includes('مناسبة'),
     (pXml) => {
       const idx =
-        a.lifestyle.balanced_nutrition === true
+        a.lifestyle.nutrition_quality === 'YES'
           ? [0]
-          : a.lifestyle.balanced_nutrition === false
+          : a.lifestyle.nutrition_quality === 'NO'
             ? [1]
-            : [];
+            : a.lifestyle.nutrition_quality === 'SOMETIMES'
+              ? [2]
+              : [];
       return replaceCheckboxesInParagraph(pXml, idx);
     },
   );

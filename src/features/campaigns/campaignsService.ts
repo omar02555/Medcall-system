@@ -1,3 +1,8 @@
+import {
+  cleanCampaignDescription,
+  encodeCampaignDescriptionWithLevel,
+  extractCampaignMedicalLevel,
+} from '@/lib/campaignMetadata';
 import { supabase } from '@/lib/supabase';
 import type {
   AppointmentSlot,
@@ -129,11 +134,11 @@ export async function fetchCampaignsWithStats(): Promise<CampaignWithStats[]> {
         club_id: row.club_id,
         campaign_name: row.campaign_name,
         campaign_code: row.campaign_code,
-        description: row.description,
+        description: cleanCampaignDescription(row.description),
         location: row.location,
         start_date: row.start_date,
         end_date: row.end_date,
-        medical_level: (row.medical_level as CampaignMedicalLevel) ?? 'LEVEL_2',
+        medical_level: extractCampaignMedicalLevel(row),
         status: row.status,
         is_active: row.is_active,
         booking_token: row.booking_token,
@@ -255,11 +260,11 @@ export async function fetchCampaignDetails(campaignId: string): Promise<Campaign
     club_id: typedCampaign.club_id,
     campaign_name: typedCampaign.campaign_name,
     campaign_code: typedCampaign.campaign_code,
-    description: typedCampaign.description,
+    description: cleanCampaignDescription(typedCampaign.description),
     location: typedCampaign.location,
     start_date: typedCampaign.start_date,
     end_date: typedCampaign.end_date,
-    medical_level: (typedCampaign.medical_level as CampaignMedicalLevel) ?? 'LEVEL_2',
+    medical_level: extractCampaignMedicalLevel(typedCampaign),
     status: typedCampaign.status,
     is_active: typedCampaign.is_active,
     booking_token: typedCampaign.booking_token,
@@ -287,48 +292,117 @@ export async function fetchCampaignDetails(campaignId: string): Promise<Campaign
   };
 }
 
+function isMissingMedicalLevelColumnError(err: { message?: string; code?: string } | null): boolean {
+  if (!err) return false;
+  const msg = (err.message ?? '').toLowerCase();
+  return msg.includes('medical_level') || err.code === 'PGRST204' || err.code === '42703';
+}
+
 export async function createCampaign(payload: CampaignPayload): Promise<Campaign> {
+  const baseFields = {
+    club_id: payload.club_id,
+    campaign_name: payload.campaign_name.trim(),
+    campaign_code: payload.campaign_code.trim().toUpperCase(),
+    location: payload.location?.trim() || null,
+    start_date: payload.start_date,
+    end_date: payload.end_date,
+    status: 'DRAFT',
+    is_active: payload.is_active ?? true,
+  };
+
+  const encodedDescription = encodeCampaignDescriptionWithLevel(
+    payload.description,
+    payload.medical_level,
+  );
+
   const { data, error } = await supabase
     .from('campaigns')
     .insert({
-      club_id: payload.club_id,
-      campaign_name: payload.campaign_name.trim(),
-      campaign_code: payload.campaign_code.trim().toUpperCase(),
+      ...baseFields,
       medical_level: payload.medical_level,
-      description: payload.description?.trim() || null,
-      location: payload.location?.trim() || null,
-      start_date: payload.start_date,
-      end_date: payload.end_date,
-      status: 'DRAFT',
-      is_active: payload.is_active ?? true,
+      description: encodedDescription,
     })
     .select('*')
     .single();
 
-  if (error) throw error;
-  return data;
+  if (error) {
+    if (isMissingMedicalLevelColumnError(error)) {
+      const { data: fallbackData, error: fallbackErr } = await supabase
+        .from('campaigns')
+        .insert({
+          ...baseFields,
+          description: encodedDescription,
+        })
+        .select('*')
+        .single();
+      if (fallbackErr) throw fallbackErr;
+      return {
+        ...fallbackData,
+        description: cleanCampaignDescription(fallbackData.description),
+        medical_level: extractCampaignMedicalLevel(fallbackData),
+      } as Campaign;
+    }
+    throw error;
+  }
+  return {
+    ...data,
+    description: cleanCampaignDescription(data.description),
+    medical_level: extractCampaignMedicalLevel(data),
+  } as Campaign;
 }
 
 export async function updateCampaign(id: string, payload: CampaignPayload): Promise<Campaign> {
+  const baseFields = {
+    club_id: payload.club_id,
+    campaign_name: payload.campaign_name.trim(),
+    campaign_code: payload.campaign_code.trim().toUpperCase(),
+    location: payload.location?.trim() || null,
+    start_date: payload.start_date,
+    end_date: payload.end_date,
+    is_active: payload.is_active ?? true,
+  };
+
+  const encodedDescription = encodeCampaignDescriptionWithLevel(
+    payload.description,
+    payload.medical_level,
+  );
+
   const { data, error } = await supabase
     .from('campaigns')
     .update({
-      club_id: payload.club_id,
-      campaign_name: payload.campaign_name.trim(),
-      campaign_code: payload.campaign_code.trim().toUpperCase(),
+      ...baseFields,
       medical_level: payload.medical_level,
-      description: payload.description?.trim() || null,
-      location: payload.location?.trim() || null,
-      start_date: payload.start_date,
-      end_date: payload.end_date,
-      is_active: payload.is_active ?? true,
+      description: encodedDescription,
     })
     .eq('id', id)
     .select('*')
     .single();
 
-  if (error) throw error;
-  return data;
+  if (error) {
+    if (isMissingMedicalLevelColumnError(error)) {
+      const { data: fallbackData, error: fallbackErr } = await supabase
+        .from('campaigns')
+        .update({
+          ...baseFields,
+          description: encodedDescription,
+        })
+        .eq('id', id)
+        .select('*')
+        .single();
+      if (fallbackErr) throw fallbackErr;
+      return {
+        ...fallbackData,
+        description: cleanCampaignDescription(fallbackData.description),
+        medical_level: extractCampaignMedicalLevel(fallbackData),
+      } as Campaign;
+    }
+    throw error;
+  }
+  return {
+    ...data,
+    description: cleanCampaignDescription(data.description),
+    medical_level: extractCampaignMedicalLevel(data),
+  } as Campaign;
 }
 
 export async function updateCampaignStatus(id: string, status: CampaignStatus): Promise<Campaign> {

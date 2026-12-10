@@ -1,1116 +1,617 @@
 import { PDFDocument, type PDFPage, rgb } from 'pdf-lib';
+import { normalizeQuestionnaireAnswers } from '@/features/questionnaires/questionnaireSchema';
+import type { BookingWithDetails, CampaignMedicalLevel } from '@/types/domain';
 import {
-  A4_HEIGHT,
-  A4_WIDTH,
+  type DrawTextOptions,
   type EmbeddedPdfAssets,
   type PdfAssetBytes,
   drawMixedLine,
-  drawVectorCheckbox,
-  drawWrappedRtlParagraph,
   embedPdfAssets,
-} from '@/features/documents/arabicPdfRenderer';
-import {
-  PAIN_LOCATION_CODES,
-  normalizeQuestionnaireAnswers,
-} from '@/features/questionnaires/questionnaireSchema';
-import { formatCairoDateTime, formatTimeDisplay } from '@/lib/cairoDateTime';
-import type {
-  BookingWithDetails,
-  IdentityDocumentType,
-  PainLocationCode,
-  PlayerGender,
-  SportsLevel,
-} from '@/types/domain';
+  measureMixedTextWidth,
+} from './arabicPdfRenderer';
 
-export const MEDCALL_FORM_TEMPLATE_VERSION = 'OFFICIAL-v1';
+export const MEDCALL_FORM_TEMPLATE_VERSION = 'OFFICIAL-PDF-v2';
 
-const COLORS = {
-  medicalBlue: rgb(0.01, 0.41, 0.63), // #0369A1
-  softBlueBg: rgb(0.94, 0.976, 1), // #F0F9FF
-  headerBand: rgb(0.88, 0.945, 0.996),
-  border: rgb(0.79, 0.83, 0.88),
-  lightRowBg: rgb(0.975, 0.985, 0.995),
-  textDark: rgb(0.06, 0.09, 0.16),
-  textMuted: rgb(0.39, 0.45, 0.55),
-  draftWarnBg: rgb(1, 0.98, 0.92),
-  draftWarnBorder: rgb(0.92, 0.73, 0.3),
-  draftWarnText: rgb(0.55, 0.34, 0.03),
-  white: rgb(1, 1, 1),
-} as const;
+const INK_COLOR = rgb(0.05, 0.22, 0.38);
+const CHECK_COLOR = rgb(0.05, 0.32, 0.52);
 
-const DOC_TYPE_LABELS_AR: Record<IdentityDocumentType, string> = {
-  NATIONAL_ID: 'الرقم القومي',
-  BIRTH_CERTIFICATE: 'شهادة الميلاد',
-  PASSPORT: 'جواز السفر',
-  OTHER: 'وثيقة هوية أخرى',
-};
-
-const GENDER_LABELS_AR: Record<PlayerGender, string> = {
-  MALE: 'ذكر',
-  FEMALE: 'أنثى',
-};
-
-const LEVEL_LABELS_AR: Record<SportsLevel, string> = {
-  RECREATIONAL: 'ممارس / هاوٍ',
-  COMPETITIVE: 'منافس / قطاع بطولات',
-  PROFESSIONAL: 'محترف / فريق أول',
-};
-
-const PAIN_LOC_LABELS_AR: Record<PainLocationCode, string> = {
-  KNEE: 'الركبة',
-  ANKLE: 'الكاحل',
-  BACK: 'الظهر',
-  SHOULDER: 'الكتف',
-  OTHER: 'أخرى',
-};
-
-const RELATIONSHIP_LABELS_AR: Record<string, string> = {
-  FATHER: 'الأب',
-  MOTHER: 'الأم',
-  BROTHER: 'الأخ',
-  SISTER: 'الأخت',
-  LEGAL_GUARDIAN: 'وصي قانوني',
-  OTHER: 'أخرى',
-};
+function splitIsoDateParts(isoDate: string | null | undefined): {
+  day: string;
+  month: string;
+  year: string;
+} {
+  if (!isoDate) return { day: '', month: '', year: '' };
+  const m = isoDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return { day: isoDate, month: '', year: '' };
+  return { year: m[1], month: m[2], day: m[3] };
+}
 
 export function buildSafePdfFilename(
-  playerFullName: string,
+  playerName: string,
   bookingReference: string,
+  usedFilenames?: Set<string>,
 ): string {
-  const cleanName = playerFullName
+  const cleanedName = playerName
     .trim()
-    .replace(/[<>:"/\\|?*\u0000-\u001F]/g, '')
+    .replace(/[\\/:*?"<>|\u0000-\u001F]+/g, '')
     .replace(/\s+/g, '_')
-    .slice(0, 50);
-  const cleanRef = bookingReference
-    .trim()
-    .replace(/[^A-Za-z0-9_-]/g, '')
-    .slice(0, 32);
-  const namePart = cleanName || 'Player';
-  const refPart = cleanRef || 'BOOKING';
-  return `${namePart}_${refPart}.pdf`;
+    .slice(0, 48);
+
+  const safeRef = bookingReference.replace(/[^A-Za-z0-9_-]/g, '');
+  const base = `${cleanedName || 'player'}_${safeRef || 'form'}`;
+
+  if (!usedFilenames) {
+    return `${base}.pdf`;
+  }
+
+  let candidate = `${base}.pdf`;
+  let suffix = 2;
+  while (usedFilenames.has(candidate)) {
+    candidate = `${base}_${suffix}.pdf`;
+    suffix += 1;
+  }
+  usedFilenames.add(candidate);
+  return candidate;
 }
 
-export function buildStoragePdfPath(booking: Pick<BookingWithDetails, 'id' | 'booking_reference'>): string {
-  const cleanRef = booking.booking_reference.replace(/[^A-Za-z0-9_-]/g, '');
-  return `bookings/${booking.id}/${cleanRef || 'form'}.pdf`;
+export function buildStoragePdfPath(
+  booking: Pick<BookingWithDetails, 'id' | 'booking_reference'>,
+): string {
+  const safeRef = booking.booking_reference.replace(/[^A-Za-z0-9_-]/g, '');
+  return `bookings/${booking.id}/${safeRef || 'medical_form'}_${MEDCALL_FORM_TEMPLATE_VERSION}.pdf`;
 }
 
-function drawPageHeaderAndFooter(
+/**
+ * Draws mixed Arabic/Latin text auto-shrunk between `maxSize` and `minSize` to fit `maxWidth`
+ * so long names/details never overflow adjacent labels on the official form.
+ */
+function drawFittedField(
   page: PDFPage,
+  rawText: string | null | undefined,
   assets: EmbeddedPdfAssets,
-  options: {
-    pageNumber: 1 | 2;
-    titleAr: string;
-    booking: BookingWithDetails;
-    generatedAtIso: string;
+  options: Omit<DrawTextOptions, 'size'> & {
+    maxWidth: number;
+    maxSize?: number;
+    minSize?: number;
   },
 ): void {
-  const margin = 30;
-  const contentWidth = A4_WIDTH - margin * 2;
-  const rightX = A4_WIDTH - margin;
+  const clean = (rawText ?? '').replace(/\s+/g, ' ').trim();
+  if (!clean) return;
 
-  // Outer header band
-  page.drawRectangle({
-    x: margin,
-    y: A4_HEIGHT - 96,
-    width: contentWidth,
-    height: 68,
-    color: COLORS.softBlueBg,
-    borderColor: COLORS.medicalBlue,
-    borderWidth: 1,
-  });
+  const maxSize = options.maxSize ?? 9.5;
+  const minSize = options.minSize ?? 6.2;
+  const arabicFont = options.bold ? assets.kufiBold : assets.kufiRegular;
+  const latinFont = options.bold ? assets.sansBold : assets.sansRegular;
 
-  // Left side: MEDCALL logo + Sports Medicine emblem if available
-  const logoDims = assets.logoImage.scaleToFit(116, 36);
-  page.drawImage(assets.logoImage, {
-    x: margin + 10,
-    y: A4_HEIGHT - 68,
-    width: logoDims.width,
-    height: logoDims.height,
-  });
-  if (assets.sportsMedImage) {
-    const smDims = assets.sportsMedImage.scaleToFit(42, 42);
-    page.drawImage(assets.sportsMedImage, {
-      x: margin + 132,
-      y: A4_HEIGHT - 76,
-      width: smDims.width,
-      height: smDims.height,
-    });
+  let chosenSize = maxSize;
+  while (chosenSize > minSize) {
+    const w = measureMixedTextWidth(clean, chosenSize, arabicFont, latinFont);
+    if (w <= options.maxWidth) break;
+    chosenSize = Math.max(minSize, Number((chosenSize - 0.4).toFixed(2)));
   }
 
-  // Right side: Ministry of Youth & Sports emblem if available
-  const titleRightX = assets.ministryImage ? rightX - 66 : rightX - 12;
-  if (assets.ministryImage) {
-    const minDims = assets.ministryImage.scaleToFit(48, 52);
-    page.drawImage(assets.ministryImage, {
-      x: rightX - 58,
-      y: A4_HEIGHT - 84,
-      width: minDims.width,
-      height: minDims.height,
-    });
+  let finalText = clean;
+  if (measureMixedTextWidth(finalText, chosenSize, arabicFont, latinFont) > options.maxWidth) {
+    while (
+      finalText.length > 1 &&
+      measureMixedTextWidth(`${finalText}…`, chosenSize, arabicFont, latinFont) > options.maxWidth
+    ) {
+      finalText = finalText.slice(0, -1).trimEnd();
+    }
+    finalText = `${finalText}…`;
   }
 
-  const levelBadgeText =
-    options.booking.campaign.medical_level === 'LEVEL_3'
-      ? 'المستوى الطبي الثالث (الاتحادات الرياضية وبطولات الجمهورية)'
-      : 'المستوى الطبي الثاني (الأكاديميات ومراكز التدريب)';
-
-  // Main Arabic title & official metadata
-  drawMixedLine(page, options.titleAr, assets, {
-    xRight: titleRightX,
-    y: A4_HEIGHT - 49,
-    size: 12.5,
-    bold: true,
-    color: COLORS.medicalBlue,
+  drawMixedLine(page, finalText, assets, {
+    ...options,
+    size: chosenSize,
+    color: options.color ?? INK_COLOR,
   });
+}
 
-  drawMixedLine(page, levelBadgeText, assets, {
-    xRight: titleRightX,
-    y: A4_HEIGHT - 67,
-    size: 8.2,
-    bold: true,
-    color: COLORS.textDark,
-  });
+/**
+ * Stamps a crisp vector checkmark directly inside an existing `☐` glyph square
+ * on `questionnaire.pdf` without modifying or covering the original square border.
+ *
+ * Measured geometry on `questionnaire.pdf` (612 x 792):
+ * For a `☐` word starting at `boxXMin` on a line whose `pdfY` (`792 - yMax`) is `linePdfY`,
+ * the drawn square outline spans `x = [boxXMin + 0.6 .. boxXMin + 7.6]` and
+ * `y = [linePdfY + 3.0 .. linePdfY + 10.5]`.
+ */
+function stampCheckInBox(page: PDFPage, boxXMin: number, linePdfY: number): void {
+  const x0 = boxXMin + 0.6;
+  const y0 = linePdfY + 3.0;
+  const w = 7.0;
+  const h = 7.5;
 
-  drawMixedLine(
-    page,
-    `ميدكول للخدمات والاستشارات الطبية  |  س.ت: 157356  |  تليفون: 01002880111 / 02 48831250`,
-    assets,
-    {
-      xRight: titleRightX,
-      y: A4_HEIGHT - 84,
-      size: 7.2,
-      color: COLORS.textMuted,
-    },
-  );
-
-  // Consistent Footer
   page.drawLine({
-    start: { x: margin, y: 38 },
-    end: { x: rightX, y: 38 },
-    thickness: 0.7,
-    color: COLORS.border,
+    start: { x: x0 + w * 0.18, y: y0 + h * 0.5 },
+    end: { x: x0 + w * 0.43, y: y0 + h * 0.2 },
+    thickness: 1.45,
+    color: CHECK_COLOR,
   });
-
-  drawMixedLine(
-    page,
-    `استمارة MEDCALL الرسمية (${MEDCALL_FORM_TEMPLATE_VERSION}) — قرار وزير الشباب والرياضة 1642 لسنة 2024 وتعديلاته 109 لسنة 2026`,
-    assets,
-    {
-      xRight: rightX,
-      y: 25,
-      size: 6.8,
-      color: COLORS.textMuted,
-    },
-  );
-
-  drawMixedLine(
-    page,
-    `صفحة ${options.pageNumber} من 2 | ${formatCairoDateTime(options.generatedAtIso, 'en')}`,
-    assets,
-    {
-      xLeft: margin,
-      y: 25,
-      size: 7,
-      color: COLORS.textMuted,
-    },
-  );
+  page.drawLine({
+    start: { x: x0 + w * 0.43, y: y0 + h * 0.2 },
+    end: { x: x0 + w * 0.86, y: y0 + h * 0.84 },
+    thickness: 1.45,
+    color: CHECK_COLOR,
+  });
 }
 
-function drawSectionHeaderBar(
+function stampYesNoPair(
   page: PDFPage,
-  assets: EmbeddedPdfAssets,
-  yTop: number,
-  title: string,
-  margin = 30,
-  height = 20,
-): number {
-  page.drawRectangle({
-    x: margin,
-    y: yTop - height,
-    width: A4_WIDTH - margin * 2,
-    height,
-    color: COLORS.medicalBlue,
-  });
-  drawMixedLine(page, title, assets, {
-    xRight: A4_WIDTH - margin - 8,
-    y: yTop - height + 5.5,
-    size: height < 18 ? 8.5 : 9.5,
-    bold: true,
-    color: COLORS.white,
-  });
-  return yTop - height;
+  val: boolean | null,
+  noBoxXMin: number,
+  yesBoxXMin: number,
+  linePdfY: number,
+): void {
+  if (val === false) {
+    stampCheckInBox(page, noBoxXMin, linePdfY);
+  } else if (val === true) {
+    stampCheckInBox(page, yesBoxXMin, linePdfY);
+  }
 }
 
-function drawMedicalFitnessCertificatePage(
-  pdfDoc: PDFDocument,
+/**
+ * Page 1: Exact official Ministry + MEDCALL Certificate PDF (`level_2.pdf` or `level_3.pdf`).
+ * Only fills player header fields; clinical examination table, fitness decision `(     )`,
+ * doctor/director signatures, and stamps remain 100% untouched and blank.
+ */
+function stampCertificatePage1(
+  page: PDFPage,
   booking: BookingWithDetails,
   assets: EmbeddedPdfAssets,
-  generatedAtIso: string,
 ): void {
-  const page = pdfDoc.addPage([A4_WIDTH, A4_HEIGHT]);
-  const margin = 30;
-  const contentWidth = A4_WIDTH - margin * 2;
-  const rightX = A4_WIDTH - margin;
+  const examDate = splitIsoDateParts(booking.session.session_date);
+  const sportLabel = booking.sport.sport_name_ar || booking.sport.sport_name_en;
+  const ageLabel = `${booking.age_at_examination} سنة`;
 
-  drawPageHeaderAndFooter(page, assets, {
-    pageNumber: 1,
-    titleAr: 'شهادة اللياقة الطبية لممارسة النشاط الرياضي',
-    booking,
-    generatedAtIso,
-  });
-
-  // Official Level Banner
-  const isLevel3 = booking.campaign.medical_level === 'LEVEL_3';
-  page.drawRectangle({
-    x: margin,
-    y: A4_HEIGHT - 122,
-    width: contentWidth,
-    height: 19,
-    color: COLORS.softBlueBg,
-    borderColor: COLORS.medicalBlue,
-    borderWidth: 0.7,
-  });
-  drawMixedLine(
-    page,
-    `القافلة: ${booking.campaign.campaign_name}  |  النادي: ${booking.club.club_name}  |  المستوى: ${isLevel3 ? 'المستوى الطبي الثالث' : 'المستوى الطبي الثاني'}`,
-    assets,
-    {
-      xRight: rightX - 8,
-      y: A4_HEIGHT - 116,
-      size: 7.5,
-      bold: true,
-      color: COLORS.medicalBlue,
-    },
-  );
-
-  // SECTION A: PLAYER INFORMATION & BLANK PHOTO SPACE
-  let cursorY = drawSectionHeaderBar(page, assets, A4_HEIGHT - 130, 'أولاً: بيانات اللاعب الأساسية', margin);
-
-  const infoBoxHeight = 132;
-  const photoBoxWidth = 104;
-  const infoGap = 10;
-  const gridWidth = contentWidth - photoBoxWidth - infoGap;
-  const gridX = margin + photoBoxWidth + infoGap;
-
-  // Reserved Blank Photo Area (Left side)
-  page.drawRectangle({
-    x: margin,
-    y: cursorY - infoBoxHeight - 6,
-    width: photoBoxWidth,
-    height: infoBoxHeight,
-    color: COLORS.lightRowBg,
-    borderColor: COLORS.border,
-    borderWidth: 1,
-  });
-  drawMixedLine(page, 'صورة اللاعب', assets, {
-    xCenter: margin + photoBoxWidth / 2,
-    y: cursorY - 62,
-    size: 9,
+  // 1. Rounded box next to "رقم الملف الطبي": x=[215..328], pdfY=[579..603]
+  drawFittedField(page, booking.booking_reference, assets, {
+    xCenter: 271.5,
+    y: 587.5,
+    maxWidth: 104,
+    maxSize: 9.5,
+    minSize: 7,
     bold: true,
-    color: COLORS.textMuted,
-  });
-  drawMixedLine(page, '(تُثبّت ورقياً)', assets, {
-    xCenter: margin + photoBoxWidth / 2,
-    y: cursorY - 78,
-    size: 7.5,
-    color: COLORS.textMuted,
   });
 
-  // Player info 2-column grid (Right side)
-  const docLabel =
-    DOC_TYPE_LABELS_AR[booking.player.identity_document_type as IdentityDocumentType] ??
-    booking.player.identity_document_type;
-  const playerInfoRows: Array<{ label: string; value: string }> = [
-    {
-      label: 'رقم الملف الطبي / المرجع',
-      value: `${booking.player.player_code}  |  ${booking.booking_reference}`,
-    },
-    {
-      label: 'اسم اللاعب بالكامل',
-      value: booking.player.full_name,
-    },
-    {
-      label: 'الرياضة / النشاط',
-      value: `${booking.sport.sport_name_ar} (${booking.sport.sport_name_en})`,
-    },
-    {
-      label: `وثيقة الهوية (${docLabel})`,
-      value: booking.player.identity_document_number,
-    },
-    {
-      label: 'العمر في تاريخ الفحص',
-      value: `${booking.age_at_examination} سنة  (تاريخ الميلاد: ${booking.player.date_of_birth})`,
-    },
-    {
-      label: 'النادي / الجهة التابع لها',
-      value: booking.club.club_name,
-    },
-    {
-      label: 'تاريخ وموعد الفحص الطبي',
-      value: `${booking.session.session_date}  |  ${formatTimeDisplay(booking.slot.start_time, 'en')} - ${formatTimeDisplay(booking.slot.end_time, 'en')}`,
-    },
-  ];
+  // 2. Row 1 (dots at pdfY ≈ 560.5 -> baseline y = 562.5):
+  //    "أسم اللاعب /" dots=[305.6..511.8] | "اللعبه /" dots=[141.4..265.8]
+  drawFittedField(page, booking.player.full_name, assets, {
+    xRight: 508,
+    y: 562.5,
+    maxWidth: 200,
+    maxSize: 10.5,
+    minSize: 7.5,
+    bold: true,
+  });
+  drawFittedField(page, sportLabel, assets, {
+    xRight: 263,
+    y: 562.5,
+    maxWidth: 120,
+    maxSize: 10,
+    minSize: 7.5,
+    bold: true,
+  });
 
-  const rowHeight = infoBoxHeight / playerInfoRows.length;
-  for (let i = 0; i < playerInfoRows.length; i++) {
-    const rowY = cursorY - 6 - (i + 1) * rowHeight;
-    page.drawRectangle({
-      x: gridX,
-      y: rowY,
-      width: gridWidth,
-      height: rowHeight,
-      color: i % 2 === 0 ? COLORS.white : COLORS.lightRowBg,
-      borderColor: COLORS.border,
-      borderWidth: 0.6,
-    });
+  // 3. Row 2 (dots at pdfY ≈ 532.0 -> baseline y = 534.0):
+  //    "الرقم القومى /" dots=[305.4..507.5] | "العمر /" dots=[138.1..266.5]
+  drawFittedField(page, booking.player.identity_document_number, assets, {
+    xRight: 503,
+    y: 534.0,
+    maxWidth: 196,
+    maxSize: 10.5,
+    minSize: 8,
+    bold: true,
+  });
+  drawFittedField(page, ageLabel, assets, {
+    xRight: 263,
+    y: 534.0,
+    maxWidth: 122,
+    maxSize: 10,
+    minSize: 8,
+    bold: true,
+  });
 
-    // Label cell divider
-    const labelWidth = 140;
-    page.drawRectangle({
-      x: gridX + gridWidth - labelWidth,
-      y: rowY,
-      width: labelWidth,
-      height: rowHeight,
-      color: COLORS.softBlueBg,
-      borderColor: COLORS.border,
-      borderWidth: 0.6,
-    });
+  // 4. Row 3 (dots at pdfY ≈ 503.4 -> baseline y = 505.5):
+  //    "الجهه التابع لها /" dots=[304.7..502.9] | "تاريخ الفحص: .... / .... / ........."
+  drawFittedField(page, booking.club.club_name, assets, {
+    xRight: 499,
+    y: 505.5,
+    maxWidth: 192,
+    maxSize: 10,
+    minSize: 7.5,
+    bold: true,
+  });
 
-    drawMixedLine(page, playerInfoRows[i].label, assets, {
-      xRight: gridX + gridWidth - 6,
-      y: rowY + 5.5,
-      size: 7.5,
+  // Exam date segments: DD in [214.9..230.5], MM in [187.8..203.4], YYYY in [141.2..176.0]
+  if (examDate.day) {
+    drawFittedField(page, examDate.day, assets, {
+      xCenter: 222.7,
+      y: 505.5,
+      maxWidth: 16,
+      maxSize: 9.5,
       bold: true,
-      color: COLORS.medicalBlue,
-    });
-
-    drawMixedLine(page, playerInfoRows[i].value, assets, {
-      xRight: gridX + gridWidth - labelWidth - 8,
-      y: rowY + 5.5,
-      size: 8,
-      color: COLORS.textDark,
     });
   }
-
-  // SECTION B: BLANK MEDICAL EXAMINATION TABLE (NEVER AUTO-FILLED)
-  cursorY = cursorY - infoBoxHeight - 18;
-  cursorY = drawSectionHeaderBar(
-    page,
-    assets,
-    cursorY,
-    'ثانياً: جدول الفحوصات الطبية (تُترك فارغة ويُملأ بمعرفة الطبيب المختص)',
-    margin,
-  );
-
-  cursorY -= 4;
-  // Table column headers (RTL: Examination | Clinical Notes | Result)
-  const colResultW = 110;
-  const colNotesW = 245;
-  const colExamW = contentWidth - colResultW - colNotesW;
-  const tableHeaderH = 22;
-
-  const colExamX = margin + colResultW + colNotesW;
-  const colNotesX = margin + colResultW;
-  const colResultX = margin;
-
-  page.drawRectangle({
-    x: colExamX,
-    y: cursorY - tableHeaderH,
-    width: colExamW,
-    height: tableHeaderH,
-    color: COLORS.headerBand,
-    borderColor: COLORS.border,
-    borderWidth: 0.7,
-  });
-  page.drawRectangle({
-    x: colNotesX,
-    y: cursorY - tableHeaderH,
-    width: colNotesW,
-    height: tableHeaderH,
-    color: COLORS.headerBand,
-    borderColor: COLORS.border,
-    borderWidth: 0.7,
-  });
-  page.drawRectangle({
-    x: colResultX,
-    y: cursorY - tableHeaderH,
-    width: colResultW,
-    height: tableHeaderH,
-    color: COLORS.headerBand,
-    borderColor: COLORS.border,
-    borderWidth: 0.7,
-  });
-
-  drawMixedLine(page, 'نوع الفحص الطبي', assets, {
-    xRight: colExamX + colExamW - 8,
-    y: cursorY - 14.5,
-    size: 8.5,
-    bold: true,
-    color: COLORS.medicalBlue,
-  });
-  drawMixedLine(page, 'الملاحظات والتفاصيل الإكلينيكية', assets, {
-    xRight: colNotesX + colNotesW - 8,
-    y: cursorY - 14.5,
-    size: 8.5,
-    bold: true,
-    color: COLORS.medicalBlue,
-  });
-  drawMixedLine(page, 'النتيجة', assets, {
-    xCenter: colResultX + colResultW / 2,
-    y: cursorY - 14.5,
-    size: 8.5,
-    bold: true,
-    color: COLORS.medicalBlue,
-  });
-
-  cursorY -= tableHeaderH;
-
-  const examRows: Array<{ title: string; subtitle: string; height: number }> = isLevel3
-    ? [
-        {
-          title: 'التاريخ المرضي للاعب والعائلة والكشف الإكلينيكي',
-          subtitle: 'Medical & Family History / Clinical Exam',
-          height: 44,
-        },
-        { title: 'فحص الباطنة (الكشف الباطني)', subtitle: 'Internal Medicine Examination', height: 42 },
-        {
-          title: 'فحص القلب الرياضي: رسم القلب الكهربائي (ECG)',
-          subtitle: 'Sports Cardiology / Electrocardiogram',
-          height: 44,
-        },
-        {
-          title: 'موجات صوتية على القلب (Echo)',
-          subtitle: 'Echocardiography (Level 3 Mandatory)',
-          height: 44,
-        },
-        { title: 'المعمل (صورة دم كاملة - CBC)', subtitle: 'Laboratory Complete Blood Count', height: 44 },
-        {
-          title: 'توصيات الطبيب وملاحظات إضافية',
-          subtitle: 'Additional Notes & Recommendations',
-          height: 50,
-        },
-      ]
-    : [
-        {
-          title: 'التاريخ المرضي للاعب والعائلة والكشف الإكلينيكي',
-          subtitle: 'Medical & Family History / Clinical Exam',
-          height: 50,
-        },
-        { title: 'فحص الباطنة (الكشف الباطني)', subtitle: 'Internal Medicine Examination', height: 50 },
-        {
-          title: 'فحص القلب الرياضي: رسم القلب الكهربائي (ECG)',
-          subtitle: 'Sports Cardiology / Electrocardiogram',
-          height: 52,
-        },
-        { title: 'المعمل (صورة دم كاملة - CBC)', subtitle: 'Laboratory Complete Blood Count', height: 52 },
-        {
-          title: 'توصيات الطبيب وملاحظات إضافية',
-          subtitle: 'Additional Notes & Recommendations',
-          height: 64,
-        },
-      ];
-
-  for (let i = 0; i < examRows.length; i++) {
-    const row = examRows[i];
-    const rowY = cursorY - row.height;
-    const bg = i % 2 === 0 ? COLORS.white : COLORS.lightRowBg;
-
-    page.drawRectangle({
-      x: colExamX,
-      y: rowY,
-      width: colExamW,
-      height: row.height,
-      color: COLORS.softBlueBg,
-      borderColor: COLORS.border,
-      borderWidth: 0.6,
-    });
-    page.drawRectangle({
-      x: colNotesX,
-      y: rowY,
-      width: colNotesW,
-      height: row.height,
-      color: bg,
-      borderColor: COLORS.border,
-      borderWidth: 0.6,
-    });
-    page.drawRectangle({
-      x: colResultX,
-      y: rowY,
-      width: colResultW,
-      height: row.height,
-      color: bg,
-      borderColor: COLORS.border,
-      borderWidth: 0.6,
-    });
-
-    drawMixedLine(page, row.title, assets, {
-      xRight: colExamX + colExamW - 8,
-      y: cursorY - 17,
-      size: 8.5,
+  if (examDate.month) {
+    drawFittedField(page, examDate.month, assets, {
+      xCenter: 195.6,
+      y: 505.5,
+      maxWidth: 16,
+      maxSize: 9.5,
       bold: true,
-      color: COLORS.textDark,
-    });
-    drawMixedLine(page, row.subtitle, assets, {
-      xRight: colExamX + colExamW - 8,
-      y: cursorY - 31,
-      size: 7.2,
-      color: COLORS.textMuted,
-    });
-
-    cursorY = rowY;
-  }
-
-  // Blank Medical Fitness Decision Row (NEVER checked by system)
-  const decisionH = 34;
-  cursorY -= decisionH;
-  page.drawRectangle({
-    x: margin,
-    y: cursorY,
-    width: contentWidth,
-    height: decisionH,
-    color: COLORS.softBlueBg,
-    borderColor: COLORS.medicalBlue,
-    borderWidth: 0.8,
-  });
-
-  drawMixedLine(page, 'القرار الطبي النهائي (يُحدد يدوياً):', assets, {
-    xRight: rightX - 10,
-    y: cursorY + 13,
-    size: 8.5,
-    bold: true,
-    color: COLORS.medicalBlue,
-  });
-
-  const decisionOpts = [
-    { label: 'لائق لممارسة النشاط الرياضي', xBox: 350 },
-    { label: 'غير لائق مؤقتاً / نهائياً', xBox: 215 },
-    { label: 'استكمال فحوصات', xBox: 112 },
-  ];
-  for (const opt of decisionOpts) {
-    drawVectorCheckbox(page, opt.xBox, cursorY + 12, false, 9);
-    drawMixedLine(page, opt.label, assets, {
-      xRight: opt.xBox - 5,
-      y: cursorY + 13,
-      size: 8,
-      color: COLORS.textDark,
     });
   }
-
-  // SECTION C: BLANK SIGNATURES & COMPANY STAMP AREA (NEVER FILLED BY SYSTEM)
-  cursorY -= 12;
-  cursorY = drawSectionHeaderBar(
-    page,
-    assets,
-    cursorY,
-    'ثالثاً: الاعتمادات الطبية والتوقيعات والأختام (تُترك فارغة للاعتماد الفعلي)',
-    margin,
-  );
-
-  const sigBoxH = 88;
-  const sigBoxW = (contentWidth - 18) / 4;
-  const sigTitles = [
-    { ar: 'توقيع طبيب الباطنة والقلب', en: 'Cardiologist & Internal Med.' },
-    { ar: 'توقيع المدير الطبي', en: 'Medical Director Signature' },
-    { ar: 'خاتم شركة MEDCALL', en: 'Company Official Stamp' },
-    { ar: 'اعتماد وختم الجهة الإدارية', en: 'Admin Approval & Stamp' },
-  ];
-
-  const sigY = cursorY - sigBoxH - 6;
-  for (let i = 0; i < 4; i++) {
-    // Arrange RTL: slot 0 on rightmost
-    const bx = rightX - (i + 1) * sigBoxW - i * 6;
-    page.drawRectangle({
-      x: bx,
-      y: sigY,
-      width: sigBoxW,
-      height: sigBoxH,
-      color: COLORS.white,
-      borderColor: COLORS.border,
-      borderWidth: 0.7,
-    });
-    page.drawRectangle({
-      x: bx,
-      y: sigY + sigBoxH - 28,
-      width: sigBoxW,
-      height: 28,
-      color: COLORS.lightRowBg,
-      borderColor: COLORS.border,
-      borderWidth: 0.7,
-    });
-    drawMixedLine(page, sigTitles[i].ar, assets, {
-      xCenter: bx + sigBoxW / 2,
-      y: sigY + sigBoxH - 12,
-      size: 7.2,
+  if (examDate.year) {
+    drawFittedField(page, examDate.year, assets, {
+      xCenter: 158.6,
+      y: 505.5,
+      maxWidth: 34,
+      maxSize: 9.5,
       bold: true,
-      color: COLORS.textDark,
-    });
-    drawMixedLine(page, sigTitles[i].en, assets, {
-      xCenter: bx + sigBoxW / 2,
-      y: sigY + sigBoxH - 23,
-      size: 6.5,
-      color: COLORS.textMuted,
-    });
-    page.drawLine({
-      start: { x: bx + 12, y: sigY + 18 },
-      end: { x: bx + sigBoxW - 12, y: sigY + 18 },
-      thickness: 0.6,
-      color: COLORS.border,
     });
   }
 }
 
-function drawQuestionYesNoBox(
+/**
+ * Page 2: Exact official MEDCALL Athlete Medical Questionnaire PDF (`questionnaire.pdf`).
+ * Fills all basic data blanks, all checkboxes (`☐`), detail lines (`____________`),
+ * and pre-fills player name & date on the bottom declaration (leaving signature blank).
+ */
+function stampQuestionnairePage2(
   page: PDFPage,
-  assets: EmbeddedPdfAssets,
-  options: {
-    xRight: number;
-    y: number;
-    width: number;
-    label: string;
-    value: boolean | null;
-    details?: string;
-    rowBg: ReturnType<typeof rgb>;
-    compact?: boolean;
-  },
-): number {
-  const cleanDetails = (options.details ?? '').trim();
-  const textMaxW = options.width - 115;
-  const wrappedLabel = options.label;
-  const hasDetails = options.value === true && cleanDetails.length > 0;
-  const baseH = options.compact ? 14.5 : 15.8;
-  const rowH = hasDetails ? (options.compact ? 23.5 : 26) : baseH;
-
-  const boxLeft = options.xRight - options.width;
-  const rowBottom = options.y - rowH;
-
-  page.drawRectangle({
-    x: boxLeft,
-    y: rowBottom,
-    width: options.width,
-    height: rowH,
-    color: options.rowBg,
-    borderColor: COLORS.border,
-    borderWidth: 0.45,
-  });
-
-  // Checkboxes on left side of row
-  const yesCheckX = boxLeft + 52;
-  const noCheckX = boxLeft + 16;
-  const checkY = options.y - 11;
-
-  drawVectorCheckbox(page, yesCheckX, checkY, options.value === true, 7.2);
-  drawMixedLine(page, 'نعم', assets, {
-    xRight: yesCheckX - 3,
-    y: checkY + 0.8,
-    size: 7,
-    bold: options.value === true,
-    color: COLORS.textDark,
-  });
-
-  drawVectorCheckbox(page, noCheckX, checkY, options.value === false, 7.2);
-  drawMixedLine(page, 'لا', assets, {
-    xRight: noCheckX - 3,
-    y: checkY + 0.8,
-    size: 7,
-    bold: options.value === false,
-    color: COLORS.textDark,
-  });
-
-  // Question label on right
-  drawWrappedRtlParagraph(page, wrappedLabel, assets, {
-    xRight: options.xRight - 6,
-    yStart: options.y - 10,
-    maxWidth: textMaxW,
-    size: 7.2,
-    lineHeight: 9,
-    maxLines: 1,
-    color: COLORS.textDark,
-  });
-
-  if (hasDetails) {
-    drawWrappedRtlParagraph(page, `التفاصيل: ${cleanDetails}`, assets, {
-      xRight: options.xRight - 10,
-      yStart: options.y - (options.compact ? 20 : 21.5),
-      maxWidth: options.width - 20,
-      size: 6.8,
-      lineHeight: 8.5,
-      maxLines: 1,
-      color: COLORS.medicalBlue,
-    });
-  }
-
-  return rowBottom;
-}
-
-function drawMedicalQuestionnairePage(
-  pdfDoc: PDFDocument,
   booking: BookingWithDetails,
   assets: EmbeddedPdfAssets,
-  generatedAtIso: string,
 ): void {
-  const page = pdfDoc.addPage([A4_WIDTH, A4_HEIGHT]);
-  const margin = 30;
-  const contentWidth = A4_WIDTH - margin * 2;
-  const rightX = A4_WIDTH - margin;
+  const a = normalizeQuestionnaireAnswers(booking.questionnaire?.answers);
+  const dob = splitIsoDateParts(booking.player.date_of_birth);
+  const examDate = splitIsoDateParts(booking.session.session_date);
+  const sportLabel = booking.sport.sport_name_ar || booking.sport.sport_name_en;
 
-  drawPageHeaderAndFooter(page, assets, {
-    pageNumber: 2,
-    titleAr: 'نموذج الاستبيان الطبي للاعبين',
-    booking,
-    generatedAtIso,
-  });
+  // =========================================================================
+  // أولاً: البيانات الأساسية
+  // =========================================================================
 
-  const q = booking.questionnaire;
-  const answers = normalizeQuestionnaireAnswers(q?.answers ?? {});
-
-  const mh = answers.medical_history;
-  const cv = answers.cardiovascular;
-  const rp = answers.respiratory;
-  const ms = answers.musculoskeletal;
-  const nv = answers.nervous;
-  const ls = answers.lifestyle;
-
-  const mhRows = [
-    { label: 'أمراض مزمنة (السكري، الضغط، القلب، الغدة، إلخ)', val: mh.chronic_disease, details: mh.chronic_disease_details },
-    { label: 'عمليات جراحية سابقة أو دخول المستشفى', val: mh.previous_surgery, details: mh.previous_surgery_details },
-    { label: 'أدوية منتظمة يتناولها اللاعب حالياً', val: mh.regular_medications, details: mh.regular_medications_details },
-    { label: 'حساسية تجاه أدوية أو أطعمة أو مواد', val: mh.allergies, details: mh.allergies_details },
-  ];
-  const cardioRespRows: Array<{ label: string; val: boolean | null; details?: string }> = [
-    { label: 'ألم أو ضغط بالصدر أثناء ممارسة الرياضة أو بعدها', val: cv.chest_pain },
-    { label: 'إغماء أو دوخة شديدة أثناء التمرين أو المجهود البدني', val: cv.fainting_dizziness },
-    { label: 'خفقان سريع أو عدم انتظام ضربات القلب', val: cv.palpitations },
-    { label: 'تاريخ عائلي لوفاة قلبية مفاجئة أو أمراض قلب وراثية', val: cv.family_sudden_death, details: cv.details },
-    { label: 'ضيق تنفس غير معتاد أثناء الجهد البدني', val: rp.shortness_of_breath },
-    { label: 'الربو أو حساسية الصدر أو استخدام بخاخات موسعة للشعب', val: rp.asthma_or_inhaler, details: rp.details },
-  ];
-  const msRows = [
-    {
-      label: 'إصابات سابقة (كسور أو التواء أو تمزق أربطة أو إصابات عضلية)',
-      val: ms.previous_fracture_or_tear,
-      details: ms.previous_fracture_or_tear_details,
-    },
-    {
-      label: 'تقييد حركة المفصل أو عدم ثبات أو منع سابق من اللعب',
-      val: ms.restricted_movement,
-      details: ms.details,
-    },
-  ];
-  const neuroLifeRows: Array<{ label: string; val: boolean | null; details?: string }> = [
-    { label: 'ارتجاج مخ سابق أو إصابة رأس أفقدت الوعي أو التركيز', val: nv.concussion_or_head_injury },
-    { label: 'نوبات تشنجات عصبية أو تنميل أو ضعف مفاجئ بالأطراف', val: nv.seizures_or_numbness },
-    { label: 'نوبات صداع نصفي شديدة متكررة', val: nv.severe_migraines, details: nv.details },
-    { label: 'نظام غذائي متوازن ومنتظم مع التدريب', val: ls.balanced_nutrition },
-    { label: 'تناول مكملات غذائية أو فيتامينات رياضية', val: ls.supplements_used, details: ls.supplements_details },
-    { label: 'التدخين أو استخدام منتجات التبغ', val: ls.smoking },
-  ];
-
-  const positiveDetailsCount = [...mhRows, ...cardioRespRows, ...msRows, ...neuroLifeRows].filter(
-    (r) => r.val === true && (r.details ?? '').trim().length > 0,
-  ).length;
-  const compactMode = positiveDetailsCount > 4;
-  const sectionHeaderH = 16;
-  const sectionGap = compactMode ? 4 : 5.5;
-
-  // SECTION 1: BASIC INFORMATION (4 compact 2-column rows)
-  let y = drawSectionHeaderBar(page, assets, A4_HEIGHT - 102, '١. البيانات الأساسية للاعب', margin, sectionHeaderH);
-  y -= 2;
-
-  const guardianDisplay = booking.player.guardian_name
-    ? `${booking.player.guardian_name} (${RELATIONSHIP_LABELS_AR[booking.player.guardian_relationship ?? ''] ?? booking.player.guardian_relationship ?? ''}) - ${booking.player.guardian_phone ?? ''}`
-    : 'غير مطلوب / لا ينطبق';
-
-  const basicPairs: Array<[string, string, string, string]> = [
-    [
-      'اسم اللاعب',
-      booking.player.full_name,
-      'الميلاد والعمر',
-      `${booking.player.date_of_birth} (${booking.age_at_examination} سنة)`,
-    ],
-    [
-      'النوع والرياضة',
-      `${GENDER_LABELS_AR[booking.player.gender as PlayerGender] ?? booking.player.gender} — ${booking.sport.sport_name_ar}`,
-      'المستوى الرياضي',
-      LEVEL_LABELS_AR[booking.sports_level as SportsLevel] ?? booking.sports_level,
-    ],
-    [
-      'النادي / الجهة',
-      booking.club.club_name,
-      'تاريخ الفحص',
-      `${booking.session.session_date} (${booking.booking_reference})`,
-    ],
-    [
-      'ولي الأمر',
-      guardianDisplay,
-      'رقم الهاتف',
-      booking.player.phone,
-    ],
-  ];
-
-  const halfW = contentWidth / 2;
-  const basicRowH = 15;
-  for (let i = 0; i < basicPairs.length; i++) {
-    const rowBottom = y - basicRowH;
-    const [l1, v1, l2, v2] = basicPairs[i];
-
-    page.drawRectangle({
-      x: margin + halfW,
-      y: rowBottom,
-      width: halfW,
-      height: basicRowH,
-      color: i % 2 === 0 ? COLORS.white : COLORS.lightRowBg,
-      borderColor: COLORS.border,
-      borderWidth: 0.45,
-    });
-    page.drawRectangle({
-      x: margin,
-      y: rowBottom,
-      width: halfW,
-      height: basicRowH,
-      color: i % 2 === 0 ? COLORS.white : COLORS.lightRowBg,
-      borderColor: COLORS.border,
-      borderWidth: 0.45,
-    });
-
-    drawMixedLine(page, `${l1}:`, assets, {
-      xRight: rightX - 5,
-      y: rowBottom + 4.5,
-      size: 6.9,
-      bold: true,
-      color: COLORS.medicalBlue,
-    });
-    drawMixedLine(page, v1, assets, {
-      xRight: rightX - 66,
-      y: rowBottom + 4.5,
-      size: 7,
-      color: COLORS.textDark,
-    });
-
-    drawMixedLine(page, `${l2}:`, assets, {
-      xRight: margin + halfW - 5,
-      y: rowBottom + 4.5,
-      size: 6.9,
-      bold: true,
-      color: COLORS.medicalBlue,
-    });
-    drawMixedLine(page, v2, assets, {
-      xRight: margin + halfW - 68,
-      y: rowBottom + 4.5,
-      size: 7,
-      color: COLORS.textDark,
-    });
-
-    y = rowBottom;
-  }
-
-  // SECTION 2: MEDICAL HISTORY
-  y -= sectionGap;
-  y = drawSectionHeaderBar(page, assets, y, '٢. التاريخ الطبي العام', margin, sectionHeaderH);
-  y -= 1.5;
-
-  for (let i = 0; i < mhRows.length; i++) {
-    y = drawQuestionYesNoBox(page, assets, {
-      xRight: rightX,
-      y,
-      width: contentWidth,
-      label: mhRows[i].label,
-      value: mhRows[i].val,
-      details: mhRows[i].details,
-      rowBg: i % 2 === 0 ? COLORS.white : COLORS.lightRowBg,
-      compact: compactMode,
-    });
-  }
-
-  // SECTION 3: CARDIOVASCULAR & SECTION 4: RESPIRATORY
-  y -= sectionGap;
-  y = drawSectionHeaderBar(page, assets, y, '٣. القلب والدورة الدموية   |   ٤. الجهاز التنفسي', margin, sectionHeaderH);
-  y -= 1.5;
-
-  for (let i = 0; i < cardioRespRows.length; i++) {
-    y = drawQuestionYesNoBox(page, assets, {
-      xRight: rightX,
-      y,
-      width: contentWidth,
-      label: cardioRespRows[i].label,
-      value: cardioRespRows[i].val,
-      details: cardioRespRows[i].details,
-      rowBg: i % 2 === 0 ? COLORS.white : COLORS.lightRowBg,
-      compact: compactMode,
-    });
-  }
-
-  // SECTION 5: MUSCULOSKELETAL
-  y -= sectionGap;
-  y = drawSectionHeaderBar(page, assets, y, '٥. الجهاز العضلي الهيكلي والمفاصل', margin, sectionHeaderH);
-  y -= 1.5;
-
-  const painH = 18;
-  const painBottom = y - painH;
-  page.drawRectangle({
-    x: margin,
-    y: painBottom,
-    width: contentWidth,
-    height: painH,
-    color: COLORS.softBlueBg,
-    borderColor: COLORS.border,
-    borderWidth: 0.45,
-  });
-  drawMixedLine(page, 'مواضع الألم الحالية:', assets, {
-    xRight: rightX - 6,
-    y: painBottom + 5.5,
-    size: 7.2,
+  // Row 1 (linePdfY = 643.5 -> baseline y = 646.2)
+  // اسم اللاعب [403.1..476.5]
+  drawFittedField(page, booking.player.full_name, assets, {
+    xRight: 476.5,
+    y: 646.2,
+    maxWidth: 74,
+    maxSize: 8.2,
+    minSize: 4.8,
     bold: true,
-    color: COLORS.medicalBlue,
   });
-
-  let painCursorX = rightX - 96;
-  for (const code of PAIN_LOCATION_CODES) {
-    const checked = ms.pain_locations.includes(code);
-    drawVectorCheckbox(page, painCursorX - 10, painBottom + 5, checked, 7.2);
-    const labelStr =
-      code === 'OTHER' && ms.other_pain_location.trim()
-        ? `أخرى (${ms.other_pain_location.trim().slice(0, 18)})`
-        : PAIN_LOC_LABELS_AR[code];
-    drawMixedLine(page, labelStr, assets, {
-      xRight: painCursorX - 14,
-      y: painBottom + 5.8,
-      size: 7,
-      bold: checked,
-      color: COLORS.textDark,
-    });
-    painCursorX -= code === 'OTHER' ? 95 : 74;
-  }
-  y = painBottom;
-
-  for (let i = 0; i < msRows.length; i++) {
-    y = drawQuestionYesNoBox(page, assets, {
-      xRight: rightX,
-      y,
-      width: contentWidth,
-      label: msRows[i].label,
-      value: msRows[i].val,
-      details: msRows[i].details,
-      rowBg: i % 2 === 0 ? COLORS.white : COLORS.lightRowBg,
-      compact: compactMode,
-    });
-  }
-
-  // SECTION 6: NERVOUS SYSTEM & SECTION 7: LIFESTYLE
-  y -= sectionGap;
-  y = drawSectionHeaderBar(page, assets, y, '٦. الجهاز العصبي   |   ٧. التغذية ونمط الحياة', margin, sectionHeaderH);
-  y -= 1.5;
-
-  for (let i = 0; i < neuroLifeRows.length; i++) {
-    y = drawQuestionYesNoBox(page, assets, {
-      xRight: rightX,
-      y,
-      width: contentWidth,
-      label: neuroLifeRows[i].label,
-      value: neuroLifeRows[i].val,
-      details: neuroLifeRows[i].details,
-      rowBg: i % 2 === 0 ? COLORS.white : COLORS.lightRowBg,
-      compact: compactMode,
-    });
-  }
-
-  const sleepH = 15.5;
-  const sleepBottom = y - sleepH;
-  page.drawRectangle({
-    x: margin,
-    y: sleepBottom,
-    width: contentWidth,
-    height: sleepH,
-    color: COLORS.softBlueBg,
-    borderColor: COLORS.border,
-    borderWidth: 0.45,
-  });
-  drawMixedLine(
-    page,
-    `متوسط ساعات النوم اليومية المقر بها: ${ls.average_sleep_hours ?? 'غير محدد'} ساعة / يوم`,
-    assets,
-    {
-      xRight: rightX - 6,
-      y: sleepBottom + 4.5,
-      size: 7.2,
+  // تاريخ الميلاد ____/____/____ [273.3..352.9] -> DD [328..352], MM [301..325], YYYY [274..298]
+  if (dob.day) {
+    drawFittedField(page, dob.day, assets, {
+      xCenter: 340.5,
+      y: 646.2,
+      maxWidth: 22,
+      maxSize: 8.2,
       bold: true,
-      color: COLORS.medicalBlue,
-    },
-  );
-  y = sleepBottom;
-
-  // SECTION 8: DECLARATION & SIGNATURE AREAS (strictly clamped above y=46 footer)
-  y -= sectionGap;
-  y = drawSectionHeaderBar(page, assets, y, 'الإقرار والموافقات والتوقيعات', margin, sectionHeaderH);
-  y -= 1.5;
-
-  const minBottomY = 46;
-  const declBottom = minBottomY;
-  const declH = Math.max(54, y - declBottom);
-  page.drawRectangle({
-    x: margin,
-    y: declBottom,
-    width: contentWidth,
-    height: declH,
-    color: COLORS.white,
-    borderColor: COLORS.border,
-    borderWidth: 0.7,
+    });
+  }
+  if (dob.month) {
+    drawFittedField(page, dob.month, assets, {
+      xCenter: 313.0,
+      y: 646.2,
+      maxWidth: 22,
+      maxSize: 8.2,
+      bold: true,
+    });
+  }
+  if (dob.year) {
+    drawFittedField(page, dob.year, assets, {
+      xCenter: 285.5,
+      y: 646.2,
+      maxWidth: 24,
+      maxSize: 7.8,
+      bold: true,
+    });
+  }
+  // السن [211.1..247.9]
+  drawFittedField(page, `${booking.age_at_examination}`, assets, {
+    xCenter: 229.5,
+    y: 646.2,
+    maxWidth: 34,
+    maxSize: 8.5,
+    bold: true,
   });
-
-  const acc = Boolean(q?.accuracy_declaration);
-  const medC = Boolean(q?.medical_data_consent);
-  const guardC = Boolean(q?.guardian_consent);
-
-  drawVectorCheckbox(page, rightX - 16, y - 12, acc, 7.2);
-  drawMixedLine(
-    page,
-    'أقر بصحة ودقة جميع البيانات الطبية والشخصية المسجلة أعلاه دون أي تعديل.',
-    assets,
-    { xRight: rightX - 22, y: y - 11, size: 7, color: COLORS.textDark },
-  );
-
-  drawVectorCheckbox(page, rightX - 16, y - 24, medC, 7.2);
-  drawMixedLine(
-    page,
-    'موافقة الفحص الطبي وحفظ ومعالجة بيانات الاستبيان لدى شركة MEDCALL لغرض التقييم الطبي.',
-    assets,
-    { xRight: rightX - 22, y: y - 23, size: 7, color: COLORS.textDark },
-  );
-
-  if (booking.age_at_examination < 18 || guardC) {
-    drawVectorCheckbox(page, rightX - 16, y - 36, guardC, 7.2);
-    drawMixedLine(
-      page,
-      'موافقة ولي الأمر القانوني للاعب دون 18 عاماً على إجراء الفحص الطبي الرياضي.',
-      assets,
-      { xRight: rightX - 22, y: y - 35, size: 7, color: COLORS.textDark },
-    );
+  // الجنس: ذكر boxXMin=174.9 | أنثى boxXMin=143.9
+  if (booking.player.gender === 'MALE') {
+    stampCheckInBox(page, 174.9, 643.5);
+  } else if (booking.player.gender === 'FEMALE') {
+    stampCheckInBox(page, 143.9, 643.5);
   }
 
-  const sigLineY = declBottom + 8;
-  drawMixedLine(page, 'توقيع اللاعب / ولي الأمر: ........................................', assets, {
-    xRight: rightX - 10,
-    y: sigLineY,
-    size: 7.2,
-    color: COLORS.textDark,
+  // Row 2 (linePdfY = 620.9 -> baseline y = 623.6)
+  // الرياضة [414.2..487.7] | النادي/الأكاديمية [281.5..354.8] (empty margin to left allows up to 140pt)
+  drawFittedField(page, sportLabel, assets, {
+    xRight: 486,
+    y: 623.6,
+    maxWidth: 71,
+    maxSize: 8.2,
+    minSize: 6.0,
+    bold: true,
   });
-  drawMixedLine(page, 'تاريخ التوقيع: ........ / ........ / 202..', assets, {
-    xLeft: margin + 12,
-    y: sigLineY,
-    size: 7.2,
-    color: COLORS.textDark,
+  drawFittedField(page, booking.club.club_name, assets, {
+    xRight: 353,
+    y: 623.6,
+    maxWidth: 130,
+    maxSize: 8.2,
+    minSize: 6.0,
+    bold: true,
   });
+
+  // Row 3 (linePdfY = 598.3 -> baseline y = 601.0)
+  // مستوى اللعب: ترفيهي=464.4 | تنافسي=422.4 | احترافي=384.8
+  if (booking.sports_level === 'RECREATIONAL') {
+    stampCheckInBox(page, 464.4, 598.3);
+  } else if (booking.sports_level === 'COMPETITIVE') {
+    stampCheckInBox(page, 422.4, 598.3);
+  } else if (booking.sports_level === 'PROFESSIONAL') {
+    stampCheckInBox(page, 384.8, 598.3);
+  }
+  // تاريخ الفحص ____/____/____ [217.7..297.3] -> DD [273..297], MM [246..270], YYYY [218..243]
+  if (examDate.day) {
+    drawFittedField(page, examDate.day, assets, {
+      xCenter: 285.0,
+      y: 601.0,
+      maxWidth: 22,
+      maxSize: 8.2,
+      bold: true,
+    });
+  }
+  if (examDate.month) {
+    drawFittedField(page, examDate.month, assets, {
+      xCenter: 257.5,
+      y: 601.0,
+      maxWidth: 22,
+      maxSize: 8.2,
+      bold: true,
+    });
+  }
+  if (examDate.year) {
+    drawFittedField(page, examDate.year, assets, {
+      xCenter: 230.0,
+      y: 601.0,
+      maxWidth: 24,
+      maxSize: 7.8,
+      bold: true,
+    });
+  }
+
+  // Row 4 (linePdfY = 575.6 -> baseline y = 578.3)
+  // اسم ولي الأمر [390.3..463.7] | رقم الهاتف [275.9..349.3]
+  const guardianDisplay = booking.player.guardian_name?.trim() || '—';
+  const contactPhone =
+    booking.player.phone?.trim() || booking.player.guardian_phone?.trim() || '';
+  drawFittedField(page, guardianDisplay, assets, {
+    xRight: 462,
+    y: 578.3,
+    maxWidth: 71,
+    maxSize: 8.0,
+    minSize: 5.8,
+    bold: true,
+  });
+  drawFittedField(page, contactPhone, assets, {
+    xCenter: 312.6,
+    y: 578.3,
+    maxWidth: 72,
+    maxSize: 8.2,
+    minSize: 6.2,
+    bold: true,
+  });
+
+  // =========================================================================
+  // ثانياً: التاريخ المرضي
+  // =========================================================================
+  const mh = a.medical_history;
+
+  // 1. أمراض مزمنة (linePdfY = 528.8): لا=423.6, نعم=398.9, blank=[311.6..385.0] (extends left if needed)
+  stampYesNoPair(page, mh.chronic_disease, 423.6, 398.9, 528.8);
+  if (mh.chronic_disease && mh.chronic_disease_details.trim()) {
+    drawFittedField(page, mh.chronic_disease_details, assets, {
+      xRight: 383,
+      y: 531.5,
+      maxWidth: 220,
+      maxSize: 7.8,
+      minSize: 6.0,
+    });
+  }
+
+  // 2. عمليات/دخول مستشفى (linePdfY = 512.0): لا=394.3, نعم=369.6, blank=[282.4..355.9]
+  stampYesNoPair(page, mh.previous_surgery, 394.3, 369.6, 512.0);
+  if (mh.previous_surgery && mh.previous_surgery_details.trim()) {
+    drawFittedField(page, mh.previous_surgery_details, assets, {
+      xRight: 354,
+      y: 514.7,
+      maxWidth: 200,
+      maxSize: 7.8,
+      minSize: 6.0,
+    });
+  }
+
+  // 3. حساسية (linePdfY = 495.0): لا=447.0, نعم=422.3, blank=[335.0..408.4]
+  stampYesNoPair(page, mh.allergies, 447.0, 422.3, 495.0);
+  if (mh.allergies && mh.allergies_details.trim()) {
+    drawFittedField(page, mh.allergies_details, assets, {
+      xRight: 406,
+      y: 497.7,
+      maxWidth: 240,
+      maxSize: 7.8,
+      minSize: 6.0,
+    });
+  }
+
+  // 4. أدوية منتظمة (linePdfY = 478.2): لا=428.6, نعم=403.9, blank=[316.8..390.1]
+  stampYesNoPair(page, mh.regular_medications, 428.6, 403.9, 478.2);
+  if (mh.regular_medications && mh.regular_medications_details.trim()) {
+    drawFittedField(page, mh.regular_medications_details, assets, {
+      xRight: 388,
+      y: 480.9,
+      maxWidth: 225,
+      maxSize: 7.8,
+      minSize: 6.0,
+    });
+  }
+
+  // =========================================================================
+  // ثالثاً: القلب والدورة الدموية
+  // =========================================================================
+  const cv = a.cardiovascular;
+
+  // Row 1 (linePdfY = 428.8): ألم صدر | نهجان | دوخة/إغماء | خفقان
+  stampYesNoPair(page, cv.chest_pain, 444.0, 422.5, 428.8);
+  stampYesNoPair(page, cv.exertional_dyspnea, 366.1, 344.5, 428.8);
+  stampYesNoPair(page, cv.fainting_dizziness, 268.1, 246.7, 428.8);
+  stampYesNoPair(page, cv.palpitations, 191.4, 169.8, 428.8);
+
+  // Row 2 (linePdfY = 412.0): تشخيص قلب/ضغط لا=405.3, نعم=380.7, blank=[293.5..366.9]
+  stampYesNoPair(page, cv.heart_or_bp_diagnosis, 405.3, 380.7, 412.0);
+  if (cv.heart_or_bp_diagnosis && cv.heart_or_bp_details.trim()) {
+    drawFittedField(page, cv.heart_or_bp_details, assets, {
+      xRight: 365,
+      y: 414.7,
+      maxWidth: 210,
+      maxSize: 7.8,
+      minSize: 6.0,
+    });
+  }
+
+  // Row 3 (linePdfY = 395.1): تاريخ عائلي مفاجئ لا=406.9, نعم=382.1, blank=[294.8..368.2]
+  stampYesNoPair(page, cv.family_sudden_death, 406.9, 382.1, 395.1);
+  if (cv.family_sudden_death && cv.family_sudden_death_details.trim()) {
+    drawFittedField(page, cv.family_sudden_death_details, assets, {
+      xRight: 366,
+      y: 397.8,
+      maxWidth: 210,
+      maxSize: 7.8,
+      minSize: 6.0,
+    });
+  }
+
+  // =========================================================================
+  // رابعاً: الجهاز التنفسي
+  // =========================================================================
+  const rp = a.respiratory;
+
+  // Row 1 (linePdfY = 345.6): ربو/حساسية صدر | صفير/كحة مع التمرين
+  stampYesNoPair(page, rp.asthma_or_chest_allergy, 409.5, 388.0, 345.6);
+  stampYesNoPair(page, rp.wheezing_or_cough, 274.2, 252.7, 345.6);
+
+  // Row 2 (linePdfY = 328.8): بخاخات تنفسية
+  stampYesNoPair(page, rp.respiratory_inhalers, 422.5, 401.0, 328.8);
+
+  // =========================================================================
+  // خامساً: الجهاز العضلي والعظمي
+  // =========================================================================
+  const ms = a.musculoskeletal;
+
+  // Row 1 (linePdfY = 279.4): كسور | التواءات | إصابات عضلية
+  stampYesNoPair(page, ms.fractures, 453.5, 431.9, 279.4);
+  stampYesNoPair(page, ms.sprains, 367.6, 346.0, 279.4);
+  stampYesNoPair(page, ms.muscle_injuries, 256.4, 234.8, 279.4);
+
+  // Row 2 (linePdfY = 262.5): ألم حالي : ركبة=445.4, كاحل=410.1, ظهر=376.3, كتف=344.6, أخرى=313.3 + [240.8..289.7]
+  if (ms.pain_locations.includes('KNEE')) stampCheckInBox(page, 445.4, 262.5);
+  if (ms.pain_locations.includes('ANKLE')) stampCheckInBox(page, 410.1, 262.5);
+  if (ms.pain_locations.includes('BACK')) stampCheckInBox(page, 376.3, 262.5);
+  if (ms.pain_locations.includes('SHOULDER')) stampCheckInBox(page, 344.6, 262.5);
+  if (ms.pain_locations.includes('OTHER')) {
+    stampCheckInBox(page, 313.3, 262.5);
+    if (ms.other_pain_location.trim()) {
+      drawFittedField(page, ms.other_pain_location, assets, {
+        xRight: 288,
+        y: 265.2,
+        maxWidth: 140,
+        maxSize: 7.8,
+        minSize: 6.0,
+      });
+    }
+  }
+
+  // Row 3 (linePdfY = 245.6): منع سابق من اللعب لا=406.1, نعم=384.4
+  stampYesNoPair(page, ms.previous_play_restriction, 406.1, 384.4, 245.6);
+
+  // =========================================================================
+  // سادساً: الجهاز العصبي
+  // =========================================================================
+  const nv = a.nervous;
+
+  // Row 1 (linePdfY = 196.2): ارتجاج بالمخ | فقدان وعي/تشنجات
+  stampYesNoPair(page, nv.concussion_or_head_injury, 428.3, 406.7, 196.2);
+  stampYesNoPair(page, nv.seizures_or_loss_of_consciousness, 303.2, 281.6, 196.2);
+
+  // =========================================================================
+  // سابعاً: نمط الحياة
+  // =========================================================================
+  const ls = a.lifestyle;
+
+  // Row 1 (linePdfY = 148.9): إجهاد/فقدان وزن لا=415.4, نعم=393.8 | ساعات النوم:________ [275.6..314]
+  stampYesNoPair(page, ls.fatigue_or_weight_loss, 415.4, 393.8, 148.9);
+  if (ls.average_sleep_hours !== null) {
+    drawFittedField(page, `${ls.average_sleep_hours}`, assets, {
+      xCenter: 294.5,
+      y: 151.6,
+      maxWidth: 36,
+      maxSize: 8.5,
+      bold: true,
+    });
+  }
+
+  // Row 2 (linePdfY = 132.1): تغذية مناسبة : نعم=431.0, لا=401.6, أحياناً=380.0
+  if (ls.nutrition_quality === 'YES') {
+    stampCheckInBox(page, 431.0, 132.1);
+  } else if (ls.nutrition_quality === 'NO') {
+    stampCheckInBox(page, 401.6, 132.1);
+  } else if (ls.nutrition_quality === 'SOMETIMES') {
+    stampCheckInBox(page, 380.0, 132.1);
+  }
+
+  // =========================================================================
+  // إقرار (linePdfY = 69.2 -> baseline y = 71.8):
+  // الاسم:__________ [447.2..502] | التوقيع:____________ (LEAVE BLANK) | التاريخ:________________ [235.8..324]
+  // =========================================================================
+  drawFittedField(page, booking.player.full_name, assets, {
+    xRight: 503.5,
+    y: 71.8,
+    maxWidth: 56.5,
+    maxSize: 7.5,
+    minSize: 4.5,
+    bold: true,
+  });
+
+  if (examDate.day && examDate.month && examDate.year) {
+    drawFittedField(page, `${examDate.day} / ${examDate.month} / ${examDate.year}`, assets, {
+      xCenter: 280.0,
+      y: 71.8,
+      maxWidth: 85,
+      maxSize: 8.2,
+      bold: true,
+    });
+  }
 }
 
 export async function appendBookingMedicalFormPages(
   pdfDoc: PDFDocument,
   booking: BookingWithDetails,
   assets: EmbeddedPdfAssets,
-  generatedAtIso = new Date().toISOString(),
+  _generatedAtIso = new Date().toISOString(),
 ): Promise<void> {
-  drawMedicalFitnessCertificatePage(pdfDoc, booking, assets, generatedAtIso);
-  drawMedicalQuestionnairePage(pdfDoc, booking, assets, generatedAtIso);
+  const medicalLevel: CampaignMedicalLevel =
+    booking.campaign.medical_level === 'LEVEL_3' ? 'LEVEL_3' : 'LEVEL_2';
+
+  const certSourceDoc = medicalLevel === 'LEVEL_3' ? assets.level3Doc : assets.level2Doc;
+  const [certPage] = await pdfDoc.copyPages(certSourceDoc, [0]);
+  pdfDoc.addPage(certPage);
+  stampCertificatePage1(certPage, booking, assets);
+
+  const [questionnairePage] = await pdfDoc.copyPages(assets.questionnaireDoc, [0]);
+  pdfDoc.addPage(questionnairePage);
+  stampQuestionnairePage2(questionnairePage, booking, assets);
 }
 
 export async function generateSingleBookingPdf(

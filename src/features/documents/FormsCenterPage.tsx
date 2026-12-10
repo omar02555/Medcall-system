@@ -23,6 +23,7 @@ import {
   downloadPrivateDocument,
   fetchGeneratedDocuments,
   generateAndPrintBatchForms,
+  generateBulkWordZipPackage,
   generateBulkZipPackage,
   generateIndividualBookingPdfDocument,
   triggerBlobDownload,
@@ -64,6 +65,7 @@ export function FormsCenterPage() {
 
   // Bulk ZIP state
   const [bulkRunning, setBulkRunning] = useState(false);
+  const [bulkWordRunning, setBulkWordRunning] = useState(false);
   const [bulkProgress, setBulkProgress] = useState<BulkPdfProgress | null>(null);
   const [bulkResult, setBulkResult] = useState<BulkZipResult | null>(null);
 
@@ -226,6 +228,27 @@ export function FormsCenterPage() {
       showToast('error', mapSupabaseError(err, lang));
     } finally {
       setBulkRunning(false);
+    }
+  };
+
+  const runBulkWordGeneration = async (targetBookings: BookingWithDetails[]) => {
+    if (targetBookings.length === 0) return;
+    setBulkWordRunning(true);
+    try {
+      const res = await generateBulkWordZipPackage(
+        targetBookings,
+        `${resolveBatchBaseName()}_Word`,
+      );
+      showToast(
+        'success',
+        t.forms.zipReadyMessage
+          .replace('{fileName}', res.zipFileName)
+          .replace('{count}', String(res.entriesCount)),
+      );
+    } catch (err) {
+      showToast('error', mapSupabaseError(err, lang));
+    } finally {
+      setBulkWordRunning(false);
     }
   };
 
@@ -463,16 +486,28 @@ export function FormsCenterPage() {
                   </Button>
 
                   {tab === 'bulkPdf' ? (
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      icon={<FileArchive className="h-4 w-4" />}
-                      loading={bulkRunning}
-                      disabled={selectedBookings.length === 0 || bulkRunning}
-                      onClick={() => void runBulkGeneration(selectedBookings)}
-                    >
-                      {t.forms.generateIndividualsBtn}
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        icon={<FileArchive className="h-4 w-4" />}
+                        loading={bulkRunning}
+                        disabled={selectedBookings.length === 0 || bulkRunning || bulkWordRunning}
+                        onClick={() => void runBulkGeneration(selectedBookings)}
+                      >
+                        {t.forms.generateIndividualsBtn}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        icon={<FileArchive className="h-4 w-4" />}
+                        loading={bulkWordRunning}
+                        disabled={selectedBookings.length === 0 || bulkRunning || bulkWordRunning}
+                        onClick={() => void runBulkWordGeneration(selectedBookings)}
+                      >
+                        {lang === 'ar' ? 'تحميل ملفات Word (ZIP)' : 'Download Word ZIP'}
+                      </Button>
+                    </div>
                   ) : (
                     <>
                       <Button

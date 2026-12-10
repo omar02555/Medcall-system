@@ -1,3 +1,9 @@
+import {
+  cleanCampaignDescription,
+  cleanClubDescription,
+  extractCampaignMedicalLevel,
+  extractClubGovernorate,
+} from '@/lib/campaignMetadata';
 import { supabase } from '@/lib/supabase';
 import type { Json } from '@/types/database';
 import type {
@@ -53,8 +59,8 @@ export async function fetchAllBookings(): Promise<BookingWithDetails[]> {
       `
       *,
       player:players!bookings_player_id_fkey (*),
-      club:clubs!bookings_club_id_fkey (id, club_name, club_code),
-      campaign:campaigns!bookings_campaign_id_fkey (id, campaign_name, campaign_code, location, status, medical_level),
+      club:clubs!bookings_club_id_fkey (*),
+      campaign:campaigns!bookings_campaign_id_fkey (*),
       sport:sports!bookings_sport_id_fkey (id, sport_name_ar, sport_name_en, sport_code),
       session:campaign_sessions!bookings_session_id_fkey (id, session_date, start_time, end_time, status),
       slot:appointment_slots!bookings_slot_id_fkey (id, start_time, end_time, capacity, booked_count, status),
@@ -66,15 +72,57 @@ export async function fetchAllBookings(): Promise<BookingWithDetails[]> {
   if (error) throw error;
 
   const rows = (data ?? []) as unknown as Array<
-    Omit<BookingWithDetails, 'questionnaire'> & {
+    Omit<BookingWithDetails, 'questionnaire' | 'campaign' | 'club'> & {
+      club: BookingWithDetails['club'] & { description?: string | null; address?: string | null };
+      campaign: BookingWithDetails['campaign'] & {
+        description?: string | null;
+        medical_level?: string | null;
+      };
       questionnaire?: MedicalQuestionnaire | MedicalQuestionnaire[] | null;
     }
   >;
 
-  return rows.map((row) => ({
-    ...row,
-    questionnaire: unwrapQuestionnaire(row.questionnaire),
-  }));
+  // Compute sequential booking number (1, 2, 3...) per campaign in registration order
+  const byCampaign = new Map<string, typeof rows>();
+  for (const r of rows) {
+    const bucket = byCampaign.get(r.campaign_id);
+    if (bucket) bucket.push(r);
+    else byCampaign.set(r.campaign_id, [r]);
+  }
+
+  const serialByBookingId = new Map<string, string>();
+  for (const bucket of byCampaign.values()) {
+    const ordered = [...bucket].sort((a, b) => {
+      const t = a.created_at.localeCompare(b.created_at);
+      if (t !== 0) return t;
+      return a.id.localeCompare(b.id);
+    });
+    ordered.forEach((b, idx) => {
+      serialByBookingId.set(b.id, String(idx + 1));
+    });
+  }
+
+  return rows.map((row) => {
+    const seqRef = /^\d+$/.test(row.booking_reference)
+      ? row.booking_reference
+      : (serialByBookingId.get(row.id) ?? row.booking_reference);
+
+    return {
+      ...row,
+      booking_reference: seqRef,
+      club: {
+        ...row.club,
+        description: cleanClubDescription(row.club?.description),
+        governorate: extractClubGovernorate(row.club),
+      },
+      campaign: {
+        ...row.campaign,
+        description: cleanCampaignDescription(row.campaign?.description),
+        medical_level: extractCampaignMedicalLevel(row.campaign),
+      } as BookingWithDetails['campaign'],
+      questionnaire: unwrapQuestionnaire(row.questionnaire),
+    };
+  });
 }
 
 export async function fetchBookingHistory(bookingId: string): Promise<BookingHistoryWithAdmin[]> {

@@ -1,3 +1,7 @@
+import {
+  cleanCampaignDescription,
+  extractCampaignMedicalLevel,
+} from '@/lib/campaignMetadata';
 import { supabase } from '@/lib/supabase';
 import type { Json } from '@/types/database';
 import type {
@@ -42,7 +46,19 @@ export async function fetchPublicCampaignByToken(
     throw error;
   }
 
-  return data as unknown as PublicCampaignResponse;
+  const parsed = data as unknown as PublicCampaignResponse;
+  if (parsed?.campaign) {
+    const resolvedLevel = extractCampaignMedicalLevel(parsed.campaign);
+    return {
+      ...parsed,
+      campaign: {
+        ...parsed.campaign,
+        medical_level: resolvedLevel,
+        description: cleanCampaignDescription(parsed.campaign.description),
+      },
+    };
+  }
+  return parsed;
 }
 
 export async function submitPublicBooking(

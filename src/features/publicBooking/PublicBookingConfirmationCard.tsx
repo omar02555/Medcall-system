@@ -1,16 +1,29 @@
-import { Building2, CalendarDays, CheckCircle2, Clock, MapPin, Printer, RotateCcw, Trophy, User } from 'lucide-react';
+import {
+  Building2,
+  CalendarDays,
+  CheckCircle2,
+  Clock,
+  FileDown,
+  FileText,
+  MapPin,
+  Printer,
+  RotateCcw,
+  Trophy,
+  User,
+} from 'lucide-react';
 import { useState } from 'react';
-import { FileDown, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { generateSingleBookingPdf } from '@/features/documents/medicalFormPdfGenerator';
-import { generateSingleBookingWordDoc } from '@/features/documents/medicalFormWordGenerator';
-import { triggerBlobDownload } from '@/features/documents/documentsService';
-import type { BookingWithDetails } from '@/types/domain';
 import { Card, CardContent } from '@/components/ui/Card';
 import { MedcallBrandPattern } from '@/components/visual/MedcallVisuals';
-import { formatCairoDateOnly, formatTimeDisplay } from '@/lib/cairoDateTime';
+import {
+  openPdfPrintPreview,
+  triggerBlobDownload,
+} from '@/features/documents/documentsService';
+import { generateSingleBookingPdf } from '@/features/documents/medicalFormPdfGenerator';
+import { generateSingleBookingWordDoc } from '@/features/documents/medicalFormWordGenerator';
 import { useI18n } from '@/i18n/I18nContext';
-import type { PublicBookingConfirmation } from '@/types/domain';
+import { formatCairoDateOnly, formatTimeDisplay } from '@/lib/cairoDateTime';
+import type { BookingWithDetails, PublicBookingConfirmation } from '@/types/domain';
 
 interface PublicBookingConfirmationCardProps {
   confirmation: PublicBookingConfirmation;
@@ -23,9 +36,28 @@ export function PublicBookingConfirmationCard({
   bookingRecord,
   onBookAnother,
 }: PublicBookingConfirmationCardProps) {
-  const [downloadingWord, setDownloadingWord] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [downloadingWord, setDownloadingWord] = useState(false);
+  const [printingForm, setPrintingForm] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const { lang, t } = useI18n();
+  const pb = t.publicBooking;
+  const sportName = lang === 'ar' ? confirmation.sport_name_ar : confirmation.sport_name_en;
+
+  const handleDownloadPdf = async () => {
+    if (!bookingRecord) return;
+    setDownloadingPdf(true);
+    setDownloadError(null);
+    try {
+      const { bytes, fileName } = await generateSingleBookingPdf(bookingRecord);
+      const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
+      triggerBlobDownload(blob, fileName);
+    } catch (err) {
+      setDownloadError(err instanceof Error ? err.message : 'Download failed');
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
 
   const handleDownloadWord = async () => {
     if (!bookingRecord) return;
@@ -44,23 +76,23 @@ export function PublicBookingConfirmationCard({
     }
   };
 
-  const handleDownloadPdf = async () => {
-    if (!bookingRecord) return;
-    setDownloadingPdf(true);
+  const handlePrintMedicalForm = async () => {
+    if (!bookingRecord) {
+      window.print();
+      return;
+    }
+    setPrintingForm(true);
     setDownloadError(null);
     try {
-      const { bytes, fileName } = await generateSingleBookingPdf(bookingRecord);
+      const { bytes } = await generateSingleBookingPdf(bookingRecord);
       const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
-      triggerBlobDownload(blob, fileName);
+      openPdfPrintPreview(blob);
     } catch (err) {
-      setDownloadError(err instanceof Error ? err.message : 'Download failed');
+      setDownloadError(err instanceof Error ? err.message : 'Print failed');
     } finally {
-      setDownloadingPdf(false);
+      setPrintingForm(false);
     }
   };
-  const { lang, t } = useI18n();
-  const pb = t.publicBooking;
-  const sportName = lang === 'ar' ? confirmation.sport_name_ar : confirmation.sport_name_en;
 
   return (
     <Card className="medcall-page-enter overflow-hidden border-emerald-200/90 print:border-slate-300 print:shadow-none">
@@ -78,11 +110,15 @@ export function PublicBookingConfirmationCard({
           <h2 className="text-xl font-extrabold text-[#172B3A]">{pb.confirmationTitle}</h2>
           <p className="mt-1.5 text-sm text-slate-600">{pb.confirmationSubtitle}</p>
 
-          <div className="mt-5 inline-flex flex-col items-center rounded-2xl border border-[#2DBBC7]/35 bg-white/95 px-6 py-3 shadow-[0_8px_20px_-8px_rgba(33,127,179,0.22)]">
-            <span className="text-xs font-semibold text-slate-500">{pb.bookingReferenceLabel}</span>
+          <div className="mt-5 inline-flex flex-col items-center rounded-2xl border border-[#2DBBC7]/35 bg-white/95 px-7 py-3 shadow-[0_8px_20px_-8px_rgba(33,127,179,0.22)]">
+            <span className="text-xs font-semibold text-slate-500">
+              {lang === 'ar'
+                ? 'رقم الملف الطبي / رقم الحجز المرجعي'
+                : 'Medical File / Booking Number'}
+            </span>
             <span
               dir="ltr"
-              className="mt-1 font-mono text-2xl font-black tracking-wider text-[#217FB3]"
+              className="mt-1 font-mono text-3xl font-black tracking-wider text-[#217FB3]"
             >
               {confirmation.booking_reference}
             </span>
@@ -153,6 +189,14 @@ export function PublicBookingConfirmationCard({
             <div className="flex flex-wrap items-center gap-2.5">
               <Button
                 variant="primary"
+                icon={<FileDown className="h-4 w-4" />}
+                loading={downloadingPdf}
+                onClick={() => void handleDownloadPdf()}
+              >
+                {pb.downloadPdfBtn}
+              </Button>
+              <Button
+                variant="secondary"
                 icon={<FileText className="h-4 w-4" />}
                 loading={downloadingWord}
                 onClick={() => void handleDownloadWord()}
@@ -161,11 +205,11 @@ export function PublicBookingConfirmationCard({
               </Button>
               <Button
                 variant="outline"
-                icon={<FileDown className="h-4 w-4" />}
-                loading={downloadingPdf}
-                onClick={() => void handleDownloadPdf()}
+                icon={<Printer className="h-4 w-4" />}
+                loading={printingForm}
+                onClick={() => void handlePrintMedicalForm()}
               >
-                {pb.downloadPdfBtn}
+                {lang === 'ar' ? 'طباعة الاستمارة الطبية' : 'Print Medical Form'}
               </Button>
             </div>
             {downloadError && (
@@ -174,14 +218,7 @@ export function PublicBookingConfirmationCard({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 print:hidden">
-          <Button
-            variant="outline"
-            icon={<Printer className="h-4 w-4" />}
-            onClick={() => window.print()}
-          >
-            {pb.printSummaryBtn}
-          </Button>
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-100 pt-4 print:hidden">
           <Button
             variant="primary"
             icon={<RotateCcw className="h-4 w-4" />}

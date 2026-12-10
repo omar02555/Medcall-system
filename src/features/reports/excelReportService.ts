@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { triggerBlobDownload } from '@/features/documents/documentsService';
+import { extractClubGovernorate } from '@/lib/campaignMetadata';
 import {
   calculateAgeAtDate,
   formatTimeDisplay,
@@ -132,14 +133,19 @@ function applyDailyPlayersSheet(
   });
 
   const headers = [
-    'مرجع الحجز',
+    'رقم الملف / التسلسل',
     'الاسم الكامل للاعب',
-    'الرياضة',
-    'تاريخ الميلاد',
-    'العمر عند الفحص',
+    'الرقم القومي / وثيقة الهوية',
+    'رقم الهاتف',
+    'اللعبة / الرياضة',
+    'اسم النادي / الأكاديمية',
+    'المحافظة',
+    'تاريخ الفحص',
     'وقت بداية الموعد',
     'وقت نهاية الموعد',
-    'رقم الهاتف',
+    'تاريخ الميلاد',
+    'العمر عند الفحص',
+    'النوع',
     'اسم ولي الأمر',
     'هاتف ولي الأمر',
     'حالة الحجز',
@@ -149,23 +155,34 @@ function applyDailyPlayersSheet(
   styleTableHeaderRow(headerRow, headers.length);
 
   const sorted = [...bookings].sort((a, b) => {
-    const sp = a.sport.sport_name_ar.localeCompare(b.sport.sport_name_ar);
-    if (sp !== 0) return sp;
+    const numA = Number(a.booking_reference);
+    const numB = Number(b.booking_reference);
+    if (Number.isFinite(numA) && Number.isFinite(numB) && numA !== numB) {
+      return numA - numB;
+    }
+    const dt = a.session.session_date.localeCompare(b.session.session_date);
+    if (dt !== 0) return dt;
     const tm = a.slot.start_time.localeCompare(b.slot.start_time);
     if (tm !== 0) return tm;
     return a.player.full_name.localeCompare(b.player.full_name);
   });
 
   sorted.forEach((b, index) => {
+    const gov = b.club.governorate ?? extractClubGovernorate(b.club);
     const row = sheet.addRow([
       b.booking_reference,
       b.player.full_name,
+      String(b.player.identity_document_number ?? ''),
+      String(b.player.phone ?? ''),
       b.sport.sport_name_ar,
-      b.player.date_of_birth,
-      b.age_at_examination,
+      b.club.club_name,
+      gov,
+      b.session.session_date,
       formatTimeDisplay(b.slot.start_time, 'en'),
       formatTimeDisplay(b.slot.end_time, 'en'),
-      b.player.phone,
+      b.player.date_of_birth,
+      b.age_at_examination,
+      GENDER_AR[b.player.gender as PlayerGender] ?? b.player.gender,
       b.player.guardian_name ?? '—',
       b.player.guardian_phone ?? '—',
       STATUS_AR[b.status] ?? b.status,
@@ -175,9 +192,12 @@ function applyDailyPlayersSheet(
       const cell = row.getCell(c);
       if (index % 2 === 1) cell.fill = ALT_ROW_FILL;
       cell.border = THIN_BORDER;
+      if (c === 3 || c === 4 || c === 15) {
+        cell.numFmt = '@';
+      }
       cell.alignment = {
         vertical: 'middle',
-        horizontal: c === 5 ? 'center' : 'right',
+        horizontal: c === 1 || c === 12 ? 'center' : 'right',
       };
     }
   });
@@ -185,6 +205,11 @@ function applyDailyPlayersSheet(
   const totalRow = sheet.addRow([
     'الإجمالي',
     `${sorted.length} لاعب`,
+    '',
+    '',
+    '',
+    '',
+    '',
     '',
     '',
     '',
@@ -215,7 +240,7 @@ export async function generateDailyBookingsWorkbook(input: {
   clubName: string;
   campaignId: string;
   campaignName: string;
-  sessionDate: string;
+  sessionDate: string | 'ALL';
   bookings: BookingWithDetails[];
   slotsCount: number;
   download?: boolean;
@@ -224,7 +249,7 @@ export async function generateDailyBookingsWorkbook(input: {
   const confirmed = input.bookings.filter(
     (b) =>
       b.campaign_id === input.campaignId &&
-      b.session.session_date === input.sessionDate &&
+      (input.sessionDate === 'ALL' || b.session.session_date === input.sessionDate) &&
       b.status === 'CONFIRMED',
   );
 
@@ -253,8 +278,9 @@ export async function generateDailyBookingsWorkbook(input: {
 
   const metaRows: Array<[string, string | number]> = [
     ['النادي الرياضي', input.clubName],
+    ['المحافظة', confirmed[0]?.club.governorate ?? extractClubGovernorate(confirmed[0]?.club) ?? 'القاهرة'],
     ['القافلة الطبية', input.campaignName],
-    ['تاريخ الفحص الطبي', input.sessionDate],
+    ['تاريخ الفحص الطبي', input.sessionDate === 'ALL' ? 'جميع أيام القافلة' : input.sessionDate],
     ['إجمالي الحجوزات المؤكدة', confirmed.length],
     ['عدد الرياضات في هذا اليوم', sportBuckets.size],
     ['عدد المواعيد المجدولة', input.slotsCount],
@@ -323,16 +349,20 @@ export async function generateDailyBookingsWorkbook(input: {
   }
 
   if (!input.skipLog) {
-    await supabase.from('generated_documents').insert({
-      campaign_id: input.campaignId,
-      club_id: input.clubId,
-      document_type: 'DAILY_EXCEL',
-      template_version: EXCEL_TEMPLATE_VERSION,
-      file_name: fileName,
-      storage_path: null,
-      record_count: confirmed.length,
-      generation_status: 'GENERATED',
-    });
+    try {
+      await supabase.from('generated_documents').insert({
+        campaign_id: input.campaignId,
+        club_id: input.clubId,
+        document_type: 'DAILY_EXCEL',
+        template_version: EXCEL_TEMPLATE_VERSION,
+        file_name: fileName,
+        storage_path: null,
+        record_count: confirmed.length,
+        generation_status: 'GENERATED',
+      });
+    } catch {
+      // Non-blocking audit log
+    }
   }
 
   return {
@@ -409,11 +439,14 @@ export async function generateHistoricalClubWorkbook(input: {
     const headers = [
       'كود اللاعب',
       'اسم اللاعب',
+      'الرقم القومي / وثيقة الهوية',
+      'رقم الهاتف',
+      'الرياضات المرتبطة',
+      'النادي / الأكاديمية',
+      'المحافظة',
       'تاريخ الميلاد',
       'العمر الحالي',
       'النوع',
-      'الرياضات المرتبطة',
-      'رقم الهاتف',
       'اسم ولي الأمر',
       'هاتف ولي الأمر',
       'تاريخ أول تسجيل',
@@ -428,7 +461,9 @@ export async function generateHistoricalClubWorkbook(input: {
     );
 
     uniqueEntries.forEach((entry, index) => {
-      const p = entry.bookingSample.player;
+      const sample = entry.bookingSample;
+      const p = sample.player;
+      const gov = sample.club.governorate ?? extractClubGovernorate(sample.club);
       const currentAge = calculateAgeAtDate(p.date_of_birth, todayCairo) ?? '';
       const guardianRel = p.guardian_relationship
         ? RELATIONSHIP_AR[p.guardian_relationship] ?? p.guardian_relationship
@@ -442,11 +477,14 @@ export async function generateHistoricalClubWorkbook(input: {
       const row = sheet.addRow([
         p.player_code,
         p.full_name,
+        String(p.identity_document_number ?? ''),
+        String(p.phone ?? ''),
+        Array.from(entry.sports).join('، '),
+        sample.club.club_name,
+        gov,
         p.date_of_birth,
         currentAge,
         GENDER_AR[p.gender as PlayerGender] ?? p.gender,
-        Array.from(entry.sports).join('، '),
-        p.phone,
         guardianLabel,
         p.guardian_phone ?? '—',
         entry.firstRegDate,
@@ -458,9 +496,10 @@ export async function generateHistoricalClubWorkbook(input: {
         const cell = row.getCell(c);
         if (index % 2 === 1) cell.fill = ALT_ROW_FILL;
         cell.border = THIN_BORDER;
+        if (c === 3 || c === 4 || c === 12) cell.numFmt = '@';
         cell.alignment = {
           vertical: 'middle',
-          horizontal: c === 4 || c === 12 ? 'center' : 'right',
+          horizontal: c === 9 || c === 15 ? 'center' : 'right',
         };
       }
     });
@@ -468,6 +507,9 @@ export async function generateHistoricalClubWorkbook(input: {
     const summaryRow = sheet.addRow([
       'الإجمالي',
       `${uniqueEntries.length} لاعب فريد`,
+      '',
+      '',
+      '',
       '',
       '',
       '',
@@ -502,12 +544,15 @@ export async function generateHistoricalClubWorkbook(input: {
     });
 
     const headers = [
-      'مرجع الحجز',
+      'رقم الملف / التسلسل',
       'كود اللاعب',
       'اسم اللاعب',
-      'النادي',
+      'الرقم القومي / وثيقة الهوية',
+      'رقم الهاتف',
+      'اللعبة / الرياضة',
+      'النادي / الأكاديمية',
+      'المحافظة',
       'القافلة الطبية',
-      'الرياضة',
       'تاريخ الفحص',
       'وقت الموعد',
       'العمر عند الفحص',
@@ -526,13 +571,17 @@ export async function generateHistoricalClubWorkbook(input: {
     });
 
     sortedBookings.forEach((b, index) => {
+      const gov = b.club.governorate ?? extractClubGovernorate(b.club);
       const row = sheet.addRow([
         b.booking_reference,
         b.player.player_code,
         b.player.full_name,
-        b.club.club_name,
-        b.campaign.campaign_name,
+        String(b.player.identity_document_number ?? ''),
+        String(b.player.phone ?? ''),
         b.sport.sport_name_ar,
+        b.club.club_name,
+        gov,
+        b.campaign.campaign_name,
         b.session.session_date,
         `${formatTimeDisplay(b.slot.start_time, 'en')} - ${formatTimeDisplay(b.slot.end_time, 'en')}`,
         b.age_at_examination,
@@ -544,9 +593,10 @@ export async function generateHistoricalClubWorkbook(input: {
         const cell = row.getCell(c);
         if (index % 2 === 1) cell.fill = ALT_ROW_FILL;
         cell.border = THIN_BORDER;
+        if (c === 4 || c === 5) cell.numFmt = '@';
         cell.alignment = {
           vertical: 'middle',
-          horizontal: c === 9 ? 'center' : 'right',
+          horizontal: c === 1 || c === 12 ? 'center' : 'right',
         };
       }
     });
@@ -554,6 +604,9 @@ export async function generateHistoricalClubWorkbook(input: {
     const summaryRow = sheet.addRow([
       'الإجمالي',
       `${sortedBookings.length} حجز`,
+      '',
+      '',
+      '',
       '',
       '',
       '',
@@ -604,17 +657,21 @@ export async function generateHistoricalClubWorkbook(input: {
   }
 
   if (!input.skipLog) {
-    const recordCount =
-      mode === 'UNIQUE_PLAYERS_ONLY' ? playerMap.size : input.bookings.length;
-    await supabase.from('generated_documents').insert({
-      club_id: input.clubId === 'ALL' ? null : input.clubId,
-      document_type: 'HISTORICAL_EXCEL',
-      template_version: EXCEL_TEMPLATE_VERSION,
-      file_name: fileName,
-      storage_path: null,
-      record_count: recordCount,
-      generation_status: 'GENERATED',
-    });
+    try {
+      const recordCount =
+        mode === 'UNIQUE_PLAYERS_ONLY' ? playerMap.size : input.bookings.length;
+      await supabase.from('generated_documents').insert({
+        club_id: input.clubId === 'ALL' ? null : input.clubId,
+        document_type: 'HISTORICAL_EXCEL',
+        template_version: EXCEL_TEMPLATE_VERSION,
+        file_name: fileName,
+        storage_path: null,
+        record_count: recordCount,
+        generation_status: 'GENERATED',
+      });
+    } catch {
+      // Non-blocking audit log
+    }
   }
 
   return {

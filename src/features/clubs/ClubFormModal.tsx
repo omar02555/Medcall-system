@@ -5,6 +5,10 @@ import { InputField, SelectField, TextareaField } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { useI18n } from '@/i18n/I18nContext';
+import {
+  EGYPT_GOVERNORATES,
+  extractClubGovernorate,
+} from '@/lib/campaignMetadata';
 import { mapSupabaseError } from '@/lib/errors';
 import type { ClubWithSports, EntityStatus } from '@/types/domain';
 import { createClub, updateClub, type ClubContactInput } from './clubsService';
@@ -35,6 +39,7 @@ export function ClubFormModal({ open, club, onClose, onSaved }: ClubFormModalPro
   const [clubName, setClubName] = useState('');
   const [clubCode, setClubCode] = useState('');
   const [logoUrl, setLogoUrl] = useState('');
+  const [governorate, setGovernorate] = useState('القاهرة');
   const [address, setAddress] = useState('');
   const [contacts, setContacts] = useState<ClubContactInput[]>([createEmptyContact(true)]);
   const [description, setDescription] = useState('');
@@ -48,6 +53,7 @@ export function ClubFormModal({ open, club, onClose, onSaved }: ClubFormModalPro
     setClubName(club?.club_name ?? '');
     setClubCode(club?.club_code ?? '');
     setLogoUrl(club?.logo_url ?? '');
+    setGovernorate(club ? extractClubGovernorate(club) : 'القاهرة');
     setAddress(club?.address ?? '');
 
     if (club?.contacts && club.contacts.length > 0) {
@@ -163,6 +169,7 @@ export function ClubFormModal({ open, club, onClose, onSaved }: ClubFormModalPro
       const payload = {
         club_name: clubName.trim(),
         club_code: clubCode.trim().toUpperCase(),
+        governorate,
         logo_url: logoUrl.trim() || null,
         address: address.trim() || null,
         contact_person: primary?.contact_name || null,
@@ -329,7 +336,21 @@ export function ClubFormModal({ open, club, onClose, onSaved }: ClubFormModalPro
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <SelectField
+            id="club-governorate"
+            label={lang === 'ar' ? 'المحافظة' : 'Governorate'}
+            value={governorate}
+            onChange={(e) => setGovernorate(e.target.value)}
+            disabled={saving}
+          >
+            {EGYPT_GOVERNORATES.map((gov) => (
+              <option key={gov} value={gov}>
+                {gov}
+              </option>
+            ))}
+          </SelectField>
+
           <InputField
             id="club-address"
             label={t.clubs.addressLabel}

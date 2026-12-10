@@ -33,49 +33,50 @@ export type Booking = Tables<'bookings'>;
 export type BookingHistory = Tables<'booking_history'>;
 export type MedicalQuestionnaire = Tables<'medical_questionnaires'>;
 
+export type NutritionQuality = 'YES' | 'NO' | 'SOMETIMES';
+
 export interface QuestionnaireAnswersV1 {
   medical_history: {
     chronic_disease: boolean | null;
     chronic_disease_details: string;
     previous_surgery: boolean | null;
     previous_surgery_details: string;
-    regular_medications: boolean | null;
-    regular_medications_details: string;
     allergies: boolean | null;
     allergies_details: string;
+    regular_medications: boolean | null;
+    regular_medications_details: string;
   };
   cardiovascular: {
     chest_pain: boolean | null;
+    exertional_dyspnea: boolean | null;
     fainting_dizziness: boolean | null;
     palpitations: boolean | null;
+    heart_or_bp_diagnosis: boolean | null;
+    heart_or_bp_details: string;
     family_sudden_death: boolean | null;
-    details: string;
+    family_sudden_death_details: string;
   };
   respiratory: {
-    shortness_of_breath: boolean | null;
-    asthma_or_inhaler: boolean | null;
-    details: string;
+    asthma_or_chest_allergy: boolean | null;
+    wheezing_or_cough: boolean | null;
+    respiratory_inhalers: boolean | null;
   };
   musculoskeletal: {
+    fractures: boolean | null;
+    sprains: boolean | null;
+    muscle_injuries: boolean | null;
     pain_locations: PainLocationCode[];
     other_pain_location: string;
-    previous_fracture_or_tear: boolean | null;
-    previous_fracture_or_tear_details: string;
-    restricted_movement: boolean | null;
-    details: string;
+    previous_play_restriction: boolean | null;
   };
   nervous: {
     concussion_or_head_injury: boolean | null;
-    seizures_or_numbness: boolean | null;
-    severe_migraines: boolean | null;
-    details: string;
+    seizures_or_loss_of_consciousness: boolean | null;
   };
   lifestyle: {
+    fatigue_or_weight_loss: boolean | null;
     average_sleep_hours: number | null;
-    balanced_nutrition: boolean | null;
-    supplements_used: boolean | null;
-    supplements_details: string;
-    smoking: boolean | null;
+    nutrition_quality: NutritionQuality | null;
   };
 }
 
@@ -156,8 +157,15 @@ export interface BookingHistoryWithAdmin extends BookingHistory {
 
 export interface BookingWithDetails extends Booking {
   player: Player;
-  club: Pick<Club, 'id' | 'club_name' | 'club_code'>;
-  campaign: Pick<Campaign, 'id' | 'campaign_name' | 'campaign_code' | 'location' | 'status' | 'medical_level'>;
+  club: Pick<Club, 'id' | 'club_name' | 'club_code'> & {
+    address?: string | null;
+    description?: string | null;
+    governorate?: string;
+  };
+  campaign: Pick<
+    Campaign,
+    'id' | 'campaign_name' | 'campaign_code' | 'location' | 'status' | 'medical_level'
+  >;
   sport: Pick<Sport, 'id' | 'sport_name_ar' | 'sport_name_en' | 'sport_code'>;
   session: Pick<CampaignSession, 'id' | 'session_date' | 'start_time' | 'end_time' | 'status'>;
   slot: Pick<AppointmentSlot, 'id' | 'start_time' | 'end_time' | 'capacity' | 'booked_count' | 'status'>;
@@ -194,6 +202,7 @@ export interface LinkedClubSummary {
 }
 
 export interface ClubWithSports extends Club {
+  governorate?: string;
   linkedSports: LinkedSportSummary[];
   contacts: ClubContact[];
 }
