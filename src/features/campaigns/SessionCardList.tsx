@@ -24,6 +24,7 @@ interface SessionCardListProps {
   sessions: SessionWithDetails[];
   campaignLocked: boolean;
   onAddSession?: () => void;
+  onAddSportsToGroup: (group: SessionGroup) => void;
   onEditSessionGroup: (group: SessionGroup) => void;
   onGenerateSlotsGroup: (group: SessionGroup) => void;
   onRequestGroupStatusChange: (group: SessionGroup, nextStatus: SessionStatus) => void;
@@ -34,6 +35,7 @@ export function SessionCardList({
   sessions,
   campaignLocked,
   onAddSession,
+  onAddSportsToGroup,
   onEditSessionGroup,
   onGenerateSlotsGroup,
   onRequestGroupStatusChange,
@@ -119,6 +121,17 @@ export function SessionCardList({
                     </span>
                   )}
 
+                  {isEditable && (
+                    <button
+                      type="button"
+                      onClick={() => onAddSportsToGroup(group)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-dashed border-[#217FB3] bg-white px-2.5 py-1 text-xs font-bold text-[#217FB3] transition hover:bg-[#217FB3] hover:text-white"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      {lang === 'ar' ? 'إضافة ألعاب للجلسة' : 'Add Sports'}
+                    </button>
+                  )}
+
                   <SessionStatusBadge status={group.status} />
                 </div>
 
@@ -172,6 +185,17 @@ export function SessionCardList({
                   {t.campaigns.slots.sectionTitle} ({group.timeIntervalsCount})
                 </Button>
 
+                {isEditable && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    icon={<Plus className="h-3.5 w-3.5" />}
+                    onClick={() => onAddSportsToGroup(group)}
+                  >
+                    {lang === 'ar' ? 'إضافة ألعاب للجلسة' : 'Add Sports'}
+                  </Button>
+                )}
+
                 {!campaignLocked && group.status === 'OPEN' && (
                   <Button
                     variant="secondary"
@@ -192,7 +216,7 @@ export function SessionCardList({
                     icon={<Edit3 className="h-3.5 w-3.5" />}
                     onClick={() => onEditSessionGroup(group)}
                   >
-                    {lang === 'ar' ? 'تعديل / إضافة ألعاب' : t.common.edit}
+                    {t.common.edit}
                   </Button>
                 )}
 

@@ -52,6 +52,7 @@ import {
   updateCampaignStatus,
 } from './campaignsService';
 import { MonthCalendarGrid } from './MonthCalendarGrid';
+import { AddSportsToSessionModal } from './AddSportsToSessionModal';
 import { SessionCardList } from './SessionCardList';
 import { SessionFormModal } from './SessionFormModal';
 import { groupSessions, type SessionGroup } from './sessionGroups';
@@ -93,6 +94,7 @@ export function CampaignDetailsPage({
   const [editCampaignOpen, setEditCampaignOpen] = useState(false);
   const [sessionModalOpen, setSessionModalOpen] = useState(false);
   const [editingSessionGroup, setEditingSessionGroup] = useState<SessionGroup | null>(null);
+  const [addingSportsGroup, setAddingSportsGroup] = useState<SessionGroup | null>(null);
   const [slotGenGroup, setSlotGenGroup] = useState<SessionGroup | null>(null);
   const [editingSlot, setEditingSlot] = useState<AppointmentSlot | null>(null);
   const [confirmState, setConfirmState] = useState<ConfirmActionState>(null);
@@ -966,6 +968,7 @@ export function CampaignDetailsPage({
                   setEditingSessionGroup(null);
                   setSessionModalOpen(true);
                 }}
+                onAddSportsToGroup={(group) => setAddingSportsGroup(group)}
                 onEditSessionGroup={(group) => {
                   setEditingSessionGroup(group);
                   setSessionModalOpen(true);
@@ -1097,6 +1100,17 @@ export function CampaignDetailsPage({
         campaign={details}
         sessionGroup={editingSessionGroup}
         onClose={() => setSessionModalOpen(false)}
+        onSaved={async () => {
+          await loadDetails();
+          await onDataChanged();
+        }}
+      />
+
+      <AddSportsToSessionModal
+        open={Boolean(addingSportsGroup)}
+        campaign={details}
+        sessionGroup={addingSportsGroup}
+        onClose={() => setAddingSportsGroup(null)}
         onSaved={async () => {
           await loadDetails();
           await onDataChanged();

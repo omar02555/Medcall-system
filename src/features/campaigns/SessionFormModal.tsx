@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Check, Lock, Search } from 'lucide-react';
+import { Check, Lock, Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { InputField, SelectField } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
@@ -344,22 +344,27 @@ export function SessionFormModal({
 
             {selectableSports.length > 1 && (
               <div className="flex items-center gap-1.5">
-                <button
+                <Button
                   type="button"
+                  variant="primary"
+                  size="sm"
+                  icon={<Plus className="h-3.5 w-3.5" />}
                   onClick={handleSelectAllSports}
                   disabled={saving || selectedSportIds.length === selectableSports.length}
-                  className="rounded-lg border border-[#217FB3]/30 bg-white px-2.5 py-1 text-[11px] font-bold text-[#075B87] transition hover:bg-[#E8F6FC] disabled:opacity-45"
                 >
-                  {lang === 'ar' ? 'تحديد كل الألعاب' : 'Select All'}
-                </button>
-                <button
+                  {lang === 'ar'
+                    ? `إضافة كل الألعاب (${selectableSports.length})`
+                    : `Add All Sports (${selectableSports.length})`}
+                </Button>
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={handleClearSports}
                   disabled={saving || selectedSportIds.length <= lockedSportIdsSet.size}
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100 disabled:opacity-45"
                 >
                   {lang === 'ar' ? 'إلغاء التحديد' : 'Clear'}
-                </button>
+                </Button>
               </div>
             )}
           </div>
