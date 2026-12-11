@@ -42,7 +42,6 @@ import type {
   CampaignDetails,
   CampaignWithStats,
   SessionStatus,
-  SessionWithDetails,
 } from '@/types/domain';
 import { CampaignStatusBadge, getCampaignCalendarChipClasses, SessionStatusBadge } from './campaignBadges';
 import { CampaignFormModal } from './CampaignFormModal';
@@ -55,6 +54,7 @@ import {
 import { MonthCalendarGrid } from './MonthCalendarGrid';
 import { SessionCardList } from './SessionCardList';
 import { SessionFormModal } from './SessionFormModal';
+import { groupSessions, type SessionGroup } from './sessionGroups';
 import { SlotEditModal } from './SlotEditModal';
 import { SlotGeneratorModal } from './SlotGeneratorModal';
 
@@ -69,7 +69,7 @@ type ConfirmActionState =
   | { type: 'complete' }
   | { type: 'cancel' }
   | { type: 'availability'; nextActive: boolean }
-  | { type: 'session_status'; session: SessionWithDetails; nextStatus: SessionStatus }
+  | { type: 'session_status'; group: SessionGroup; nextStatus: SessionStatus }
   | null;
 
 export function CampaignDetailsPage({
@@ -92,8 +92,8 @@ export function CampaignDetailsPage({
 
   const [editCampaignOpen, setEditCampaignOpen] = useState(false);
   const [sessionModalOpen, setSessionModalOpen] = useState(false);
-  const [editingSession, setEditingSession] = useState<SessionWithDetails | null>(null);
-  const [slotGenSession, setSlotGenSession] = useState<SessionWithDetails | null>(null);
+  const [editingSessionGroup, setEditingSessionGroup] = useState<SessionGroup | null>(null);
+  const [slotGenGroup, setSlotGenGroup] = useState<SessionGroup | null>(null);
   const [editingSlot, setEditingSlot] = useState<AppointmentSlot | null>(null);
   const [confirmState, setConfirmState] = useState<ConfirmActionState>(null);
   const [actionLoading, setActionLoading] = useState(false);
@@ -198,7 +198,11 @@ export function CampaignDetailsPage({
         await setCampaignAvailability(details.id, confirmState.nextActive);
         showToast('success', t.campaigns.messages.availabilityUpdated);
       } else if (confirmState.type === 'session_status') {
-        await setCampaignSessionStatus(confirmState.session.id, confirmState.nextStatus);
+        await Promise.all(
+          confirmState.group.memberSessions.map((member) =>
+            setCampaignSessionStatus(member.id, confirmState.nextStatus),
+          ),
+        );
         showToast('success', t.campaigns.messages.sessionStatusUpdated);
       }
 
@@ -290,10 +294,9 @@ export function CampaignDetailsPage({
         variant: confirmState.nextActive ? ('primary' as const) : ('danger' as const),
       };
     }
-    const sportLabel =
-      lang === 'ar'
-        ? confirmState.session.sport.sport_name_ar
-        : confirmState.session.sport.sport_name_en;
+    const sportLabel = confirmState.group.sports
+      .map((sp) => (lang === 'ar' ? sp.sport_name_ar : sp.sport_name_en))
+      .join(lang === 'ar' ? '، ' : ', ');
     return {
       title:
         confirmState.nextStatus === 'CANCELLED'
@@ -311,7 +314,8 @@ export function CampaignDetailsPage({
     };
   })();
 
-  const dayCalendarSessions = details.sessions.filter((s) => s.session_date === calSelectedDate);
+  const groupedAllSessions = groupSessions(details.sessions);
+  const dayCalendarGroups = groupedAllSessions.filter((g) => g.session_date === calSelectedDate);
 
   const handleExportCampaignExcel = async () => {
     setExportingExcel(true);
@@ -487,7 +491,7 @@ export function CampaignDetailsPage({
                   size="sm"
                   icon={<Plus className="h-3.5 w-3.5" />}
                   onClick={() => {
-                    setEditingSession(null);
+                    setEditingSessionGroup(null);
                     setSessionModalOpen(true);
                   }}
                 >
@@ -943,7 +947,7 @@ export function CampaignDetailsPage({
                     size="sm"
                     icon={<Plus className="h-4 w-4" />}
                     onClick={() => {
-                      setEditingSession(null);
+                      setEditingSessionGroup(null);
                       setSessionModalOpen(true);
                     }}
                   >
@@ -959,17 +963,21 @@ export function CampaignDetailsPage({
                 sessions={details.sessions}
                 campaignLocked={campaignLocked}
                 onAddSession={() => {
-                  setEditingSession(null);
+                  setEditingSessionGroup(null);
                   setSessionModalOpen(true);
                 }}
-                onEditSession={(session) => {
-                  setEditingSession(session);
+                onEditSessionGroup={(group) => {
+                  setEditingSessionGroup(group);
                   setSessionModalOpen(true);
                 }}
-                onGenerateSlots={(session) => setSlotGenSession(session)}
-                onRequestStatusChange={(session, nextStatus) => {
+                onGenerateSlotsGroup={(group) => setSlotGenGroup(group)}
+                onRequestGroupStatusChange={(group, nextStatus) => {
                   if (nextStatus === 'OPEN') {
-                    void setCampaignSessionStatus(session.id, 'OPEN')
+                    void Promise.all(
+                      group.memberSessions.map((member) =>
+                        setCampaignSessionStatus(member.id, 'OPEN'),
+                      ),
+                    )
                       .then(async () => {
                         showToast('success', t.campaigns.messages.sessionStatusUpdated);
                         await loadDetails();
@@ -977,7 +985,7 @@ export function CampaignDetailsPage({
                       })
                       .catch((err) => showToast('error', mapSupabaseError(err, lang)));
                   } else {
-                    setConfirmState({ type: 'session_status', session, nextStatus });
+                    setConfirmState({ type: 'session_status', group, nextStatus });
                   }
                 }}
                 onEditSlot={(slot) => setEditingSlot(slot)}
@@ -994,18 +1002,28 @@ export function CampaignDetailsPage({
                     setCalMonth(m);
                   }}
                   getDayMeta={(dateStr) => {
-                    const dayList = details.sessions.filter((s) => s.session_date === dateStr);
+                    const dayGroups = groupedAllSessions.filter((g) => g.session_date === dateStr);
                     return {
-                      sessionsCount: dayList.length,
+                      sessionsCount: dayGroups.length,
                       isInCampaignSpan:
                         dateStr >= details.start_date && dateStr <= details.end_date,
-                      badges: dayList.map((s) => ({
-                        key: s.id,
-                        label: `${lang === 'ar' ? s.sport.sport_name_ar : s.sport.sport_name_en} · ${formatTimeDisplay(s.start_time, lang)}`,
-                        className: getCampaignCalendarChipClasses(
-                          s.status === 'CANCELLED' ? 'CANCELLED' : details.status,
-                        ),
-                      })),
+                      badges: dayGroups.map((g) => {
+                        const firstSport =
+                          lang === 'ar'
+                            ? g.primarySession.sport.sport_name_ar
+                            : g.primarySession.sport.sport_name_en;
+                        const labelPrefix =
+                          g.sports.length > 1
+                            ? `${firstSport} (+${g.sports.length - 1})`
+                            : firstSport;
+                        return {
+                          key: g.groupKey,
+                          label: `${labelPrefix} · ${formatTimeDisplay(g.start_time, lang)}`,
+                          className: getCampaignCalendarChipClasses(
+                            g.status === 'CANCELLED' ? 'CANCELLED' : details.status,
+                          ),
+                        };
+                      }),
                     };
                   }}
                 />
@@ -1017,33 +1035,38 @@ export function CampaignDetailsPage({
                       formatDateOnly(calSelectedDate),
                     )}
                   </h4>
-                  {dayCalendarSessions.length === 0 ? (
+                  {dayCalendarGroups.length === 0 ? (
                     <p className="text-xs text-slate-500">{t.campaigns.calendar.noDaySessions}</p>
                   ) : (
                     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                      {dayCalendarSessions.map((s) => (
+                      {dayCalendarGroups.map((g) => (
                         <div
-                          key={s.id}
+                          key={g.groupKey}
                           className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5"
                         >
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-bold text-slate-900">
-                                {lang === 'ar' ? s.sport.sport_name_ar : s.sport.sport_name_en}
-                              </span>
-                              <SessionStatusBadge status={s.status} />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {g.sports.map((sp) => (
+                                <span
+                                  key={sp.id}
+                                  className="rounded-md bg-[#E8F6FC] px-2 py-0.5 text-xs font-bold text-[#075B87]"
+                                >
+                                  {lang === 'ar' ? sp.sport_name_ar : sp.sport_name_en}
+                                </span>
+                              ))}
+                              <SessionStatusBadge status={g.status} />
                             </div>
-                            <p className="mt-1 text-xs text-slate-500">
-                              {formatTimeDisplay(s.start_time, lang)} –{' '}
-                              {formatTimeDisplay(s.end_time, lang)} · {s.slotsCount}{' '}
+                            <p className="mt-1.5 text-xs text-slate-500">
+                              {formatTimeDisplay(g.start_time, lang)} –{' '}
+                              {formatTimeDisplay(g.end_time, lang)} · {g.timeIntervalsCount}{' '}
                               {t.campaigns.sessions.slotsCountLabel}
                             </p>
                           </div>
-                          {!campaignLocked && s.status === 'OPEN' && (
+                          {!campaignLocked && g.status === 'OPEN' && (
                             <Button
                               variant="secondary"
                               size="sm"
-                              onClick={() => setSlotGenSession(s)}
+                              onClick={() => setSlotGenGroup(g)}
                             >
                               {t.campaigns.slots.generateButton}
                             </Button>
@@ -1072,7 +1095,7 @@ export function CampaignDetailsPage({
       <SessionFormModal
         open={sessionModalOpen}
         campaign={details}
-        session={editingSession}
+        sessionGroup={editingSessionGroup}
         onClose={() => setSessionModalOpen(false)}
         onSaved={async () => {
           await loadDetails();
@@ -1081,8 +1104,8 @@ export function CampaignDetailsPage({
       />
 
       <SlotGeneratorModal
-        session={slotGenSession}
-        onClose={() => setSlotGenSession(null)}
+        sessionGroup={slotGenGroup}
+        onClose={() => setSlotGenGroup(null)}
         onGenerated={async () => {
           await loadDetails();
           await onDataChanged();

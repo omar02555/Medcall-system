@@ -12,18 +12,18 @@ import {
   PRESET_SLOT_DURATIONS,
 } from '@/lib/cairoDateTime';
 import { mapSupabaseError } from '@/lib/errors';
-import type { SessionWithDetails } from '@/types/domain';
 import { generateSessionSlots } from './campaignsService';
+import type { SessionGroup } from './sessionGroups';
 import { SlotPreviewPanel } from './SlotPreviewPanel';
 
 interface SlotGeneratorModalProps {
-  session: SessionWithDetails | null;
+  sessionGroup: SessionGroup | null;
   onClose: () => void;
   onGenerated: () => Promise<void> | void;
 }
 
 export function SlotGeneratorModal({
-  session,
+  sessionGroup,
   onClose,
   onGenerated,
 }: SlotGeneratorModalProps) {
@@ -37,35 +37,37 @@ export function SlotGeneratorModal({
   const [generating, setGenerating] = useState(false);
 
   useEffect(() => {
-    if (!session) return;
+    if (!sessionGroup) return;
 
-    const initialDuration = session.slot_duration_minutes;
+    const initialDuration = sessionGroup.slot_duration_minutes;
     const isPreset = PRESET_SLOT_DURATIONS.includes(
       initialDuration as (typeof PRESET_SLOT_DURATIONS)[number],
     );
     setDurationMode(isPreset ? String(initialDuration) : 'custom');
     setCustomDuration(String(initialDuration));
-    setCapacity(String(Math.min(session.max_capacity || MAX_SLOT_CAPACITY, MAX_SLOT_CAPACITY)));
+    setCapacity(
+      String(Math.min(sessionGroup.max_capacity || MAX_SLOT_CAPACITY, MAX_SLOT_CAPACITY)),
+    );
     setFormError(null);
-  }, [session]);
+  }, [sessionGroup]);
 
   const effectiveDuration =
     durationMode === 'custom' ? Number(customDuration) : Number(durationMode);
   const numericCapacity = Number(capacity);
 
   const preview = useMemo(() => {
-    if (!session) {
+    if (!sessionGroup) {
       return computeSlotPreview('16:00', '16:00', 30, 40);
     }
     return computeSlotPreview(
-      normalizeTimeInput(session.start_time),
-      normalizeTimeInput(session.end_time),
+      normalizeTimeInput(sessionGroup.start_time),
+      normalizeTimeInput(sessionGroup.end_time),
       effectiveDuration,
       numericCapacity,
     );
-  }, [effectiveDuration, numericCapacity, session]);
+  }, [effectiveDuration, numericCapacity, sessionGroup]);
 
-  if (!session) return null;
+  if (!sessionGroup) return null;
 
   const handleGenerate = async () => {
     setFormError(null);
@@ -82,23 +84,38 @@ export function SlotGeneratorModal({
 
     setGenerating(true);
     try {
-      const result = await generateSessionSlots(session.id, effectiveDuration, numericCapacity);
-      if (result.created_count === 0 && result.skipped_count > 0) {
+      let totalCreated = 0;
+      let totalSkipped = 0;
+      let lastRemaining = 0;
+
+      const openMembers = sessionGroup.memberSessions.filter((s) => s.status === 'OPEN');
+      for (const member of openMembers) {
+        const result = await generateSessionSlots(
+          member.id,
+          effectiveDuration,
+          numericCapacity,
+        );
+        totalCreated += result.created_count;
+        totalSkipped += result.skipped_count;
+        lastRemaining = result.remaining_minutes;
+      }
+
+      if (totalCreated === 0 && totalSkipped > 0) {
         showToast('info', t.campaigns.slots.allAlreadyExist);
-      } else if (result.remaining_minutes > 0) {
+      } else if (lastRemaining > 0) {
         showToast(
           'success',
           t.campaigns.slots.generatedWithRemainder
-            .replace('{created}', String(result.created_count))
-            .replace('{skipped}', String(result.skipped_count))
-            .replace('{remaining}', String(result.remaining_minutes)),
+            .replace('{created}', String(totalCreated))
+            .replace('{skipped}', String(totalSkipped))
+            .replace('{remaining}', String(lastRemaining)),
         );
       } else {
         showToast(
           'success',
           t.campaigns.slots.generatedSuccess
-            .replace('{created}', String(result.created_count))
-            .replace('{skipped}', String(result.skipped_count)),
+            .replace('{created}', String(totalCreated))
+            .replace('{skipped}', String(totalSkipped)),
         );
       }
       await onGenerated();
@@ -112,14 +129,22 @@ export function SlotGeneratorModal({
     }
   };
 
-  const sportLabel = lang === 'ar' ? session.sport.sport_name_ar : session.sport.sport_name_en;
+  const sportsSummary = sessionGroup.sports
+    .slice(0, 3)
+    .map((sp) => (lang === 'ar' ? sp.sport_name_ar : sp.sport_name_en))
+    .join(lang === 'ar' ? '، ' : ', ');
+  const extraCount = Math.max(0, sessionGroup.sports.length - 3);
+  const fullSportLabel =
+    extraCount > 0
+      ? `${sportsSummary} (+${extraCount})`
+      : sportsSummary;
 
   return (
     <Modal
-      open={Boolean(session)}
+      open={Boolean(sessionGroup)}
       onClose={generating ? () => undefined : onClose}
       title={t.campaigns.slots.generatorModalTitle}
-      subtitle={`${sportLabel} · ${formatDateOnly(session.session_date)} (${formatTimeDisplay(session.start_time, lang)} – ${formatTimeDisplay(session.end_time, lang)})`}
+      subtitle={`${fullSportLabel} · ${formatDateOnly(sessionGroup.session_date)} (${formatTimeDisplay(sessionGroup.start_time, lang)} – ${formatTimeDisplay(sessionGroup.end_time, lang)})`}
       size="xl"
       footer={
         <>

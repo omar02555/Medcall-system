@@ -22,6 +22,7 @@ import {
 } from './campaignBadges';
 import { fetchCalendarSessions, fetchCampaignsWithStats } from './campaignsService';
 import { MonthCalendarGrid, type CalendarDayBadge } from './MonthCalendarGrid';
+import { groupSessions } from './sessionGroups';
 
 interface CampaignCalendarViewProps {
   onOpenCampaign: (campaignId: string) => void;
@@ -93,9 +94,14 @@ export function CampaignCalendarView({ onOpenCampaign }: CampaignCalendarViewPro
     [campaignFilter, clubFilter, sessions, sportFilter],
   );
 
-  const daySessions = useMemo(
-    () => filteredSessions.filter((item) => item.session_date === selectedDate),
-    [filteredSessions, selectedDate],
+  const groupedFilteredSessions = useMemo(
+    () => groupSessions(filteredSessions),
+    [filteredSessions],
+  );
+
+  const daySessionGroups = useMemo(
+    () => groupedFilteredSessions.filter((item) => item.session_date === selectedDate),
+    [groupedFilteredSessions, selectedDate],
   );
 
   const dayCampaigns = useMemo(
@@ -108,7 +114,7 @@ export function CampaignCalendarView({ onOpenCampaign }: CampaignCalendarViewPro
 
   const getDayMeta = useCallback(
     (dateStr: string) => {
-      const matchingSessions = filteredSessions.filter((s) => s.session_date === dateStr);
+      const matchingGroups = groupedFilteredSessions.filter((g) => g.session_date === dateStr);
       const matchingCampaigns = filteredCampaigns.filter(
         (c) => dateStr >= c.start_date && dateStr <= c.end_date,
       );
@@ -120,12 +126,12 @@ export function CampaignCalendarView({ onOpenCampaign }: CampaignCalendarViewPro
       }));
 
       return {
-        sessionsCount: matchingSessions.length,
+        sessionsCount: matchingGroups.length,
         badges,
         isInCampaignSpan: matchingCampaigns.length > 0,
       };
     },
-    [filteredCampaigns, filteredSessions],
+    [filteredCampaigns, groupedFilteredSessions],
   );
 
   return (
@@ -275,7 +281,7 @@ export function CampaignCalendarView({ onOpenCampaign }: CampaignCalendarViewPro
                 </div>
               )}
 
-              {daySessions.length === 0 ? (
+              {daySessionGroups.length === 0 ? (
                 <EmptyState
                   icon={<CalendarIcon className="h-6 w-6" />}
                   title={t.common.noData}
@@ -283,38 +289,44 @@ export function CampaignCalendarView({ onOpenCampaign }: CampaignCalendarViewPro
                 />
               ) : (
                 <div className="space-y-2.5">
-                  {daySessions.map((session) => (
+                  {daySessionGroups.map((group) => (
                     <div
-                      key={session.id}
+                      key={group.groupKey}
                       className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-sm font-bold text-slate-900">
-                          {lang === 'ar'
-                            ? session.sport.sport_name_ar
-                            : session.sport.sport_name_en}
-                        </span>
-                        <SessionStatusBadge status={session.status} />
+                        <div className="flex flex-wrap items-center gap-1">
+                          {group.sports.map((sp) => (
+                            <span
+                              key={sp.id}
+                              className="rounded-md bg-[#E8F6FC] px-2 py-0.5 text-xs font-bold text-[#075B87]"
+                            >
+                              {lang === 'ar' ? sp.sport_name_ar : sp.sport_name_en}
+                            </span>
+                          ))}
+                        </div>
+                        <SessionStatusBadge status={group.status} />
                       </div>
-                      <p className="mt-1 text-xs font-semibold text-medical-700">
-                        {session.campaign.campaign_name} · {session.club.club_name}
+                      <p className="mt-1.5 text-xs font-semibold text-medical-700">
+                        {group.primarySession.campaign.campaign_name} ·{' '}
+                        {group.primarySession.club.club_name}
                       </p>
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                         <span className="inline-flex items-center gap-1">
                           <Clock className="h-3.5 w-3.5" />
-                          {formatTimeDisplay(session.start_time, lang)} –{' '}
-                          {formatTimeDisplay(session.end_time, lang)}
+                          {formatTimeDisplay(group.start_time, lang)} –{' '}
+                          {formatTimeDisplay(group.end_time, lang)}
                         </span>
                         <span>
-                          {session.slotsCount} {t.campaigns.sessions.slotsCountLabel} ·{' '}
-                          {session.totalCapacity} {t.campaigns.columns.capacity}
+                          {group.timeIntervalsCount} {t.campaigns.sessions.slotsCountLabel} ·{' '}
+                          {group.max_capacity} {t.campaigns.columns.capacity}
                         </span>
                       </div>
                       <div className="mt-2.5 flex justify-end">
                         <Button
                           variant="secondary"
                           size="sm"
-                          onClick={() => onOpenCampaign(session.campaign_id)}
+                          onClick={() => onOpenCampaign(group.primarySession.campaign_id)}
                         >
                           {t.campaigns.calendar.openCampaignDetails}
                         </Button>

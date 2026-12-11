@@ -52,9 +52,16 @@ interface RawCampaignListRow extends Campaign {
   club: Club | null;
   campaign_sessions?: Array<{
     id: string;
+    session_date: string;
+    start_time: string;
+    end_time: string;
+    slot_duration_minutes: number;
+    max_capacity: number;
     status: string;
     appointment_slots?: Array<{
       id: string;
+      start_time: string;
+      end_time: string;
       capacity: number;
       booked_count: number;
       status: string;
@@ -106,9 +113,16 @@ export async function fetchCampaignsWithStats(): Promise<CampaignWithStats[]> {
       club:clubs (*),
       campaign_sessions (
         id,
+        session_date,
+        start_time,
+        end_time,
+        slot_duration_minutes,
+        max_capacity,
         status,
         appointment_slots (
           id,
+          start_time,
+          end_time,
           capacity,
           booked_count,
           status
@@ -125,8 +139,44 @@ export async function fetchCampaignsWithStats(): Promise<CampaignWithStats[]> {
     .filter((row): row is RawCampaignListRow & { club: Club } => Boolean(row.club))
     .map((row) => {
       const sessions = row.campaign_sessions ?? [];
-      const openSessions = sessions.filter((session) => session.status === 'OPEN');
-      const allSlots = sessions.flatMap((session) => session.appointment_slots ?? []);
+      const activeWindows = new Set(
+        sessions
+          .filter((s) => s.status !== 'CANCELLED')
+          .map((s) => `${s.session_date}|${s.start_time}|${s.end_time}`),
+      );
+      const visibleSessions = sessions.filter((s) => {
+        const booked = (s.appointment_slots ?? []).reduce((acc, sl) => acc + sl.booked_count, 0);
+        if (
+          s.status === 'CANCELLED' &&
+          booked === 0 &&
+          activeWindows.has(`${s.session_date}|${s.start_time}|${s.end_time}`)
+        ) {
+          return false;
+        }
+        return true;
+      });
+      const groupedKeys = new Set(
+        visibleSessions.map(
+          (s) =>
+            `${s.session_date}|${s.start_time}|${s.end_time}|${s.slot_duration_minutes}|${s.max_capacity}|${s.status}`,
+        ),
+      );
+      const openGroupKeys = new Set(
+        visibleSessions
+          .filter((s) => s.status === 'OPEN')
+          .map(
+            (s) =>
+              `${s.session_date}|${s.start_time}|${s.end_time}|${s.slot_duration_minutes}|${s.max_capacity}|${s.status}`,
+          ),
+      );
+      const distinctTimeWindows = new Set(
+        visibleSessions.flatMap((session) =>
+          (session.appointment_slots ?? []).map(
+            (sl) => `${session.session_date}|${sl.start_time}|${sl.end_time}`,
+          ),
+        ),
+      );
+      const allSlots = visibleSessions.flatMap((session) => session.appointment_slots ?? []);
       const nonClosedSlots = allSlots.filter((slot) => slot.status !== 'CLOSED');
 
       return {
@@ -146,9 +196,9 @@ export async function fetchCampaignsWithStats(): Promise<CampaignWithStats[]> {
         created_at: row.created_at,
         updated_at: row.updated_at,
         club: row.club,
-        sessionsCount: sessions.length,
-        openSessionsCount: openSessions.length,
-        slotsCount: allSlots.length,
+        sessionsCount: groupedKeys.size,
+        openSessionsCount: openGroupKeys.size,
+        slotsCount: distinctTimeWindows.size,
         totalCapacity: nonClosedSlots.reduce((sum, slot) => sum + slot.capacity, 0),
         bookedCount: allSlots.reduce((sum, slot) => sum + slot.booked_count, 0),
       };
@@ -249,11 +299,46 @@ export async function fetchCampaignDetails(campaignId: string): Promise<Campaign
     }
   }
 
-  const openSessionsCount = sessions.filter((s) => s.status === 'OPEN').length;
-  const slotsCount = sessions.reduce((sum, s) => sum + s.slotsCount, 0);
-  const availableSlotsCount = sessions.reduce((sum, s) => sum + s.availableSlotsCount, 0);
-  const totalCapacity = sessions.reduce((sum, s) => sum + s.totalCapacity, 0);
-  const bookedCount = sessions.reduce((sum, s) => sum + s.bookedCount, 0);
+  const activeWindows = new Set(
+    sessions
+      .filter((s) => s.status !== 'CANCELLED')
+      .map((s) => `${s.session_date}|${s.start_time}|${s.end_time}`),
+  );
+  const visibleSessions = sessions.filter((s) => {
+    if (
+      s.status === 'CANCELLED' &&
+      s.bookedCount === 0 &&
+      activeWindows.has(`${s.session_date}|${s.start_time}|${s.end_time}`)
+    ) {
+      return false;
+    }
+    return true;
+  });
+  const groupedKeys = new Set(
+    visibleSessions.map(
+      (s) =>
+        `${s.session_date}|${s.start_time}|${s.end_time}|${s.slot_duration_minutes}|${s.max_capacity}|${s.status}`,
+    ),
+  );
+  const openGroupKeys = new Set(
+    visibleSessions
+      .filter((s) => s.status === 'OPEN')
+      .map(
+        (s) =>
+          `${s.session_date}|${s.start_time}|${s.end_time}|${s.slot_duration_minutes}|${s.max_capacity}|${s.status}`,
+      ),
+  );
+  const distinctTimeWindows = new Set(
+    visibleSessions.flatMap((s) =>
+      s.slots.map((sl) => `${s.session_date}|${sl.start_time}|${sl.end_time}`),
+    ),
+  );
+
+  const openSessionsCount = openGroupKeys.size;
+  const slotsCount = distinctTimeWindows.size;
+  const availableSlotsCount = visibleSessions.reduce((sum, s) => sum + s.availableSlotsCount, 0);
+  const totalCapacity = visibleSessions.reduce((sum, s) => sum + s.totalCapacity, 0);
+  const bookedCount = visibleSessions.reduce((sum, s) => sum + s.bookedCount, 0);
 
   return {
     id: typedCampaign.id,
@@ -274,7 +359,7 @@ export async function fetchCampaignDetails(campaignId: string): Promise<Campaign
     club: typedCampaign.club,
     clubSports,
     sessions,
-    sessionsCount: sessions.length,
+    sessionsCount: groupedKeys.size,
     openSessionsCount,
     slotsCount,
     availableSlotsCount,
